@@ -1,5 +1,5 @@
 from beanie import init_beanie
-from app.models import User
+from app.models import User, Habit, ProgressLog, Interaction, RLStats
 from app.config import settings
 from app.utils.logger import setup_logger
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -13,7 +13,7 @@ async def init_db(client: AsyncIOMotorClient):
         logger.info(f"Initializing database: {settings.MONGO_DB_NAME}")
         await init_beanie(
             database=client.get_database(settings.MONGO_DB_NAME),  # type: ignore
-            document_models=[User],
+            document_models=[User, Habit, ProgressLog, Interaction, RLStats],
         )
         logger.info("Database models registered successfully")
     except Exception as e:
