@@ -33,3 +33,22 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Error during application lifecycle: {e}", exc_info=True)
         raise
+
+app = FastAPI(title="Habit Agent", lifespan=lifespan)
+
+# Include routers
+# app.include_router(settings_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+async def health_check():
+    logger.debug("Health check requested")
+    return {"status": "ok"}
