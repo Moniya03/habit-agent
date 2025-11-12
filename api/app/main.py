@@ -14,6 +14,7 @@ from app.controllers import user_controller
 from app.controllers import habit_controller
 from app.controllers import progress_controller
 from app.controllers import analytics_controller
+from app.controllers import auth_controller
 
 logger = setup_logger(__name__)
 
@@ -51,6 +52,7 @@ app = FastAPI(
 register_exception_handlers(app)
 
 # Include routers with prefixes
+app.include_router(auth_controller.router, prefix="/api/v1")
 app.include_router(user_controller.router, prefix="/api/v1")
 app.include_router(habit_controller.router, prefix="/api/v1")
 app.include_router(progress_controller.router, prefix="/api/v1")
@@ -59,7 +61,7 @@ app.include_router(analytics_controller.router, prefix="/api/v1")
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[settings.FRONTEND_URL],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

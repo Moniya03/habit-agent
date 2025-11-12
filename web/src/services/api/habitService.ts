@@ -42,10 +42,10 @@ export const habitService = {
   },
 
   /**
-   * Get active habits for a user
+   * Get active habits for a user (filter client-side from getAll)
    */
   async getActive(userId: string): Promise<Habit[]> {
-    const response = await apiClient.get<ApiResponse<Habit[]>>(`/habit/active/${userId}`);
-    return extractData(response);
+    const allHabits = await this.getAll(userId);
+    return allHabits.filter(habit => habit.is_active);
   },
 };

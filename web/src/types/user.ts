@@ -1,8 +1,9 @@
 // Type definitions for User and Chat
 export interface User {
   id: string;
-  name: string;
-  email?: string;
+  username: string;
+  email: string;
+  is_active: boolean;
   created_at: string;
 }
 

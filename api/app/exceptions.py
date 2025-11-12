@@ -88,6 +88,28 @@ class InvalidOperationException(HabitAgentException):
         )
 
 
+class UnauthorizedException(HabitAgentException):
+    """Exception raised for authentication failures."""
+
+    def __init__(self, message: str = "Unauthorized"):
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            details=[ErrorDetail(message=message, field=None, code="UNAUTHORIZED")]
+        )
+
+
+class BadRequestException(HabitAgentException):
+    """Exception raised for bad requests."""
+
+    def __init__(self, message: str):
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_400_BAD_REQUEST,
+            details=[ErrorDetail(message=message, field=None, code="BAD_REQUEST")]
+        )
+
+
 # Exception Handlers
 async def habit_agent_exception_handler(
     request: Request,
