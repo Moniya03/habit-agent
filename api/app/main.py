@@ -15,6 +15,12 @@ from app.controllers import habit_controller
 from app.controllers import progress_controller
 from app.controllers import analytics_controller
 from app.controllers import auth_controller
+from app.controllers import chat_controller
+from app.controllers import rl_controller
+
+# Import RL agent for initialization
+from app.services.rl_agent import get_rl_agent
+from app.models import RLStats
 
 logger = setup_logger(__name__)
 
@@ -29,7 +35,19 @@ async def lifespan(app: FastAPI):
 
         await init_db(client)
         logger.info("Database initialized")
-        logger.info("✅ Application initialized successfully with Mongodb Client")
+
+        # Initialize RL agent with existing stats from database
+        logger.info("Initializing RL agent...")
+        agent = get_rl_agent()
+
+        # Load all RLStats to bootstrap the agent
+        # Note: This is a simplified bootstrap - loads aggregated stats
+        all_stats = await RLStats.find_all().to_list()
+        logger.info(f"Found {len(all_stats)} RLStats records to bootstrap agent")
+
+        # The agent will learn more specific context-action pairs during runtime
+
+        logger.info("✅ Application initialized successfully with Mongodb Client and RL Agent")
 
         yield
 
@@ -57,6 +75,8 @@ app.include_router(user_controller.router, prefix="/api/v1")
 app.include_router(habit_controller.router, prefix="/api/v1")
 app.include_router(progress_controller.router, prefix="/api/v1")
 app.include_router(analytics_controller.router, prefix="/api/v1")
+app.include_router(chat_controller.router, prefix="/api/v1")
+app.include_router(rl_controller.router, prefix="/api/v1")
 
 # Add CORS middleware
 app.add_middleware(

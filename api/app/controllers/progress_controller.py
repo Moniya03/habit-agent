@@ -17,6 +17,7 @@ from app.schemas.progress_schemas import (
 )
 from app.exceptions import ResourceNotFoundException
 from app.utils.logger import setup_logger
+from app.services.reward_service import RewardService
 
 logger = setup_logger(__name__)
 
@@ -61,6 +62,24 @@ async def log_progress(
         notes=request.notes
     )
 
+    # ✅ NEW: Compute and apply delayed reward for RL agent
+    try:
+        interaction_id = await RewardService.compute_and_apply_reward(
+            user_id=user_obj_id,
+            habit_id=habit_obj_id,
+            completed=request.completed,
+            habit_name=habit.name
+        )
+
+        if interaction_id:
+            logger.info(f"Applied reward to interaction {interaction_id}")
+        else:
+            logger.info("No recent interaction found to reward")
+
+    except Exception as e:
+        # Don't fail progress logging if reward computation fails
+        logger.error(f"Error computing reward: {e}", exc_info=True)
+
     return ApiResponse(
         success=True,
         message="Progress logged successfully",
@@ -76,6 +95,7 @@ async def log_progress(
             created_at=progress_log.created_at
         )
     )
+
 
 
 @router.get(
