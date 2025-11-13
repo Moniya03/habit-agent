@@ -96,6 +96,22 @@ async def chat(request: ChatRequest) -> ApiResponse[ChatResponse]:
             data=ChatResponse(parsed_context=rl_context)
         )
 
+    except ValueError as e:
+        # This is a controlled error from LangGraph (e.g., API key issues, parsing failures)
+        error_msg = str(e)
+        logger.error(f"Error parsing message: {error_msg}")
+
+        # Check if it's an API key related error
+        if "OPENAI_API_KEY" in error_msg or "api" in error_msg.lower() and "key" in error_msg.lower():
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="AI service not configured. Please set your OPENAI_API_KEY in the backend configuration."
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to parse message: {error_msg}"
+            )
     except Exception as e:
         logger.error(f"Error parsing message: {e}", exc_info=True)
         raise HTTPException(

@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # CORS Settings
     FRONTEND_URL: str = "http://localhost:5173"
 
+    # OpenAI API Key for LangGraph/RL
+    OPENAI_API_KEY: str = ""
+
     class Config:
         env_file = ".env"
 

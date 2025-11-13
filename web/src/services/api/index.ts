@@ -5,4 +5,5 @@ export { chatService } from './chatService';
 export { apiClient } from './client';
 export { habitService } from './habitService';
 export { progressService } from './progressService';
+export { rlService } from './rlService';
 

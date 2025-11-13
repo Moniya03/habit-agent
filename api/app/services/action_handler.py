@@ -10,16 +10,16 @@ Maps each RL action to actual behavior:
 - schedule_future_reminder: Store reminder intent
 """
 
-import os
 from typing import Dict, Any, Optional
 from datetime import datetime, timedelta
 
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.types.rl_context import RLContext
 from app.models import Habit
 from app.utils.logger import setup_logger
+from app.config import settings
 from beanie import PydanticObjectId
 
 logger = setup_logger(__name__)
@@ -30,10 +30,10 @@ class ActionHandler:
 
     def __init__(self):
         """Initialize with LLM for message generation."""
-        api_key = os.getenv("GEMINI_API_KEY", "")
-        self.llm = ChatGoogleGenerativeAI(
-            model="gemini-1.5-flash",
-            google_api_key=api_key,
+        api_key = settings.OPENAI_API_KEY
+        self.llm = ChatOpenAI(
+            model="gpt-4o-mini",
+            openai_api_key=api_key,
             temperature=0.7  # Higher temperature for more creative messages
         )
         logger.info("ActionHandler initialized")
