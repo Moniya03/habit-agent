@@ -7,6 +7,7 @@ from fastapi import APIRouter, status
 from beanie import PydanticObjectId
 
 from app.dependencies import HabitServiceDep, ProgressLogServiceDep, CurrentUser
+from app.middleware.auth import VerifiedHabit
 from app.schemas.responses import ApiResponse
 from app.schemas.habit_schemas import (
     HabitCreateRequest,
@@ -20,23 +21,6 @@ from app.utils.logger import setup_logger
 logger = setup_logger(__name__)
 
 router = APIRouter(prefix="/habits", tags=["Habits"])
-
-
-def _get_user_id_from_link(link) -> str:
-    """Helper to extract user ID from Beanie Link."""
-    if hasattr(link, 'ref'):
-        return str(link.ref.id)  # type: ignore
-    return str(link.id)  # type: ignore
-
-
-async def _verify_habit_ownership(habit, user_id: str, habit_id: str):
-    """Helper to verify habit belongs to user."""
-    if not habit:
-        raise ResourceNotFoundException("Habit", habit_id)
-    
-    habit_user_id = _get_user_id_from_link(habit.user)
-    if habit_user_id != user_id:
-        raise ResourceNotFoundException("Habit", habit_id)
 
 
 @router.post(
@@ -66,7 +50,7 @@ async def create_habit(
         message="Habit created successfully",
         data=HabitResponse(
             id=str(habit.id),
-            user_id=_get_user_id_from_link(habit.user),
+            user_id=habit_service._get_user_id_from_link(habit.user),
             name=habit.name,
             goal=habit.goal,
             time_preference=habit.time_preference,
@@ -96,7 +80,7 @@ async def list_user_habits(
         data=[
             HabitResponse(
                 id=str(habit.id),
-                user_id=_get_user_id_from_link(habit.user),
+                user_id=habit_service._get_user_id_from_link(habit.user),
                 name=habit.name,
                 goal=habit.goal,
                 time_preference=habit.time_preference,
@@ -115,22 +99,18 @@ async def list_user_habits(
     summary="Get habit details with statistics"
 )
 async def get_habit(
-    habit_id: str,
+    verified_habit: VerifiedHabit,
     current_user: CurrentUser,
     habit_service: HabitServiceDep,
     progress_service: ProgressLogServiceDep
 ) -> ApiResponse[HabitDetailResponse]:
     """Get detailed habit information including statistics."""
-    try:
-        habit_obj_id = PydanticObjectId(habit_id)
-    except Exception:
-        raise ResourceNotFoundException("Habit", habit_id)
-
-    habit = await habit_service.get_by_id(habit_obj_id)
-    await _verify_habit_ownership(habit, current_user.id, habit_id)
+    # Middleware already verified ownership
+    habit = verified_habit
+    habit_obj_id = PydanticObjectId(str(habit.id))
+    user_obj_id = PydanticObjectId(current_user.id)
 
     # Get statistics from services
-    user_obj_id = PydanticObjectId(current_user.id)
     current_streak = await progress_service.get_current_streak(user_obj_id, habit_obj_id)
     completion_rate = await progress_service.calculate_completion_rate(user_obj_id, habit_obj_id, days=30)
     total_logs = await progress_service.count(habit_id=habit_obj_id)
@@ -140,7 +120,7 @@ async def get_habit(
         message="Habit details retrieved successfully",
         data=HabitDetailResponse(
             id=str(habit.id),
-            user_id=_get_user_id_from_link(habit.user),
+            user_id=habit_service._get_user_id_from_link(habit.user),
             name=habit.name,
             goal=habit.goal,
             time_preference=habit.time_preference,
@@ -160,34 +140,30 @@ async def get_habit(
     summary="Update a habit"
 )
 async def update_habit(
-    habit_id: str,
     request: HabitUpdateRequest,
-    current_user: CurrentUser,
+    verified_habit: VerifiedHabit,
     habit_service: HabitServiceDep
 ) -> ApiResponse[HabitResponse]:
     """Update habit information for the authenticated user."""
-    try:
-        habit_obj_id = PydanticObjectId(habit_id)
-    except Exception:
-        raise ResourceNotFoundException("Habit", habit_id)
+    # Middleware already verified ownership
+    habit = verified_habit
+    habit_obj_id = PydanticObjectId(str(habit.id))
 
-    # Verify ownership
-    habit = await habit_service.get_by_id(habit_obj_id)
-    await _verify_habit_ownership(habit, current_user.id, habit_id)
-
-    # Update with dict from request
+    # Update via service
     update_data = request.model_dump(exclude_unset=True)
-    habit = await habit_service.update(habit_obj_id, update_data)
-    
-    if not habit:
-        raise ResourceNotFoundException("Habit", habit_id)
+    for key, value in update_data.items():
+        if hasattr(habit, key) and key not in ['id', 'created_at', 'user']:
+            setattr(habit, key, value)
+
+    await habit.save()
+    logger.info(f"Updated habit: {habit_obj_id}")
 
     return ApiResponse(
         success=True,
         message="Habit updated successfully",
         data=HabitResponse(
             id=str(habit.id),
-            user_id=_get_user_id_from_link(habit.user),
+            user_id=habit_service._get_user_id_from_link(habit.user),
             name=habit.name,
             goal=habit.goal,
             time_preference=habit.time_preference,
@@ -204,23 +180,12 @@ async def update_habit(
     summary="Delete a habit"
 )
 async def delete_habit(
-    habit_id: str,
-    current_user: CurrentUser,
-    habit_service: HabitServiceDep
+    verified_habit: VerifiedHabit
 ) -> ApiResponse[None]:
     """Delete a habit for the authenticated user."""
-    try:
-        habit_obj_id = PydanticObjectId(habit_id)
-    except Exception:
-        raise ResourceNotFoundException("Habit", habit_id)
-
-    # Verify ownership before deletion
-    habit = await habit_service.get_by_id(habit_obj_id)
-    await _verify_habit_ownership(habit, current_user.id, habit_id)
-
-    # Delete the habit
-    await habit.delete()
-    logger.info(f"Habit deleted successfully: {habit_id}")
+    # Middleware already verified ownership
+    await verified_habit.delete()
+    logger.info(f"Habit deleted successfully: {verified_habit.id}")
 
     return ApiResponse(
         success=True,

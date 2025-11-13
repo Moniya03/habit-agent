@@ -7,32 +7,15 @@ from typing import Dict, Any
 from fastapi import APIRouter, status
 from beanie import PydanticObjectId
 
-from app.dependencies import RLStatsServiceDep, HabitServiceDep, CurrentUser
+from app.dependencies import RLStatsServiceDep, CurrentUser
+from app.middleware.auth import VerifiedHabit
 from app.schemas.responses import ApiResponse
 from app.schemas.stats_schemas import RLStatsResponse
-from app.exceptions import ResourceNotFoundException
 from app.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
 
 router = APIRouter(prefix="/stats", tags=["Analytics"])
-
-
-def _get_id_from_link(link) -> str:
-    """Helper to extract ID from Beanie Link."""
-    if hasattr(link, 'ref'):
-        return str(link.ref.id)  # type: ignore
-    return str(link.id)  # type: ignore
-
-
-async def _verify_habit_ownership(habit, user_id: str, habit_id: str):
-    """Helper to verify habit belongs to user."""
-    if not habit:
-        raise ResourceNotFoundException("Habit", habit_id)
-
-    habit_user_id = _get_id_from_link(habit.user)
-    if habit_user_id != user_id:
-        raise ResourceNotFoundException("Habit", habit_id)
 
 
 @router.get(
@@ -41,25 +24,14 @@ async def _verify_habit_ownership(habit, user_id: str, habit_id: str):
     summary="Get RL stats for habit"
 )
 async def get_rl_stats(
-    habit_id: str,
+    verified_habit: VerifiedHabit,
     current_user: CurrentUser,
-    habit_service: HabitServiceDep,
     rl_stats_service: RLStatsServiceDep
 ) -> ApiResponse[RLStatsResponse]:
     """Get reinforcement learning statistics and action performance metrics for a habit."""
-    try:
-        habit_obj_id = PydanticObjectId(habit_id)
-    except Exception:
-        raise ResourceNotFoundException("Habit", habit_id)
-
-    # Verify habit ownership
-    habit = await habit_service.get_by_id(habit_obj_id)
-    if not habit:
-        raise ResourceNotFoundException("Habit", habit_id)
-
-    habit_user_id = _get_id_from_link(habit.user)
-    if habit_user_id != str(current_user.id):
-        raise ResourceNotFoundException("Habit", habit_id)
+    # Middleware already verified ownership
+    habit = verified_habit
+    habit_obj_id = PydanticObjectId(str(habit.id))
 
     # Get RL stats
     rl_stats = await rl_stats_service.get_by_habit(habit_obj_id)
@@ -92,6 +64,12 @@ async def get_rl_stats(
             "count": stats.total_interactions,
             "avg_reward": stats.average_reward
         }
+
+    def _get_id_from_link(link) -> str:
+        """Helper to extract ID from Beanie Link."""
+        if hasattr(link, 'ref'):
+            return str(link.ref.id)  # type: ignore
+        return str(link.id)  # type: ignore
 
     return ApiResponse(
         success=True,

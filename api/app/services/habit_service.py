@@ -3,7 +3,7 @@ Habit service for managing habit operations.
 Follows repository pattern with clean separation of concerns.
 """
 
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from beanie import PydanticObjectId
 
 from app.models.habits import Habit
@@ -15,6 +15,13 @@ logger = setup_logger(__name__)
 
 class HabitService:
     """Service class for Habit CRUD operations using Beanie's built-in methods."""
+
+    @staticmethod
+    def _get_user_id_from_link(link) -> str:
+        """Helper to extract user ID from Beanie Link."""
+        if hasattr(link, 'ref'):
+            return str(link.ref.id)  # type: ignore
+        return str(link.id)  # type: ignore
 
     @staticmethod
     async def create(
@@ -73,6 +80,28 @@ class HabitService:
         if fetch_links:
             return await Habit.get(habit_id, fetch_links=True)
         return await Habit.get(habit_id)
+
+    @staticmethod
+    async def get_by_id_and_user(habit_id: PydanticObjectId, user_id: PydanticObjectId) -> Optional[Habit]:
+        """
+        Get habit by ID and verify it belongs to user.
+
+        Args:
+            habit_id: Habit's ObjectId
+            user_id: User's ObjectId
+
+        Returns:
+            Habit document or None if not found or doesn't belong to user
+        """
+        habit = await Habit.get(habit_id)
+        if not habit:
+            return None
+
+        # Check ownership
+        if str(habit.user.ref.id if hasattr(habit.user, 'ref') else habit.user.id) != str(user_id):  # type: ignore
+            return None
+
+        return habit
 
     @staticmethod
     async def get_by_user(
@@ -158,6 +187,36 @@ class HabitService:
         return habit
 
     @staticmethod
+    async def update_for_user(
+        habit_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        update_data: dict
+    ) -> Optional[Habit]:
+        """
+        Update habit fields after verifying ownership.
+
+        Args:
+            habit_id: Habit's ObjectId
+            user_id: User's ObjectId
+            update_data: Dictionary of fields to update
+
+        Returns:
+            Updated Habit document or None if not found or doesn't belong to user
+        """
+        habit = await HabitService.get_by_id_and_user(habit_id, user_id)
+        if not habit:
+            return None
+
+        # Update only provided fields
+        for key, value in update_data.items():
+            if hasattr(habit, key) and key not in ['id', 'created_at', 'user']:
+                setattr(habit, key, value)
+
+        await habit.save()
+        logger.info(f"Updated habit: {habit_id} for user: {user_id}")
+        return habit
+
+    @staticmethod
     async def delete(habit_id: PydanticObjectId) -> bool:
         """
         Delete habit by ID using Beanie's delete method.
@@ -174,6 +233,26 @@ class HabitService:
 
         await habit.delete()
         logger.info(f"Deleted habit: {habit_id}")
+        return True
+
+    @staticmethod
+    async def delete_for_user(habit_id: PydanticObjectId, user_id: PydanticObjectId) -> bool:
+        """
+        Delete habit after verifying ownership.
+
+        Args:
+            habit_id: Habit's ObjectId
+            user_id: User's ObjectId
+
+        Returns:
+            True if deleted, False if not found or doesn't belong to user
+        """
+        habit = await HabitService.get_by_id_and_user(habit_id, user_id)
+        if not habit:
+            return False
+
+        await habit.delete()
+        logger.info(f"Deleted habit: {habit_id} for user: {user_id}")
         return True
 
     @staticmethod

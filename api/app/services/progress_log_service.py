@@ -19,6 +19,13 @@ class ProgressLogService:
     """Service class for ProgressLog CRUD operations using Beanie's built-in methods."""
 
     @staticmethod
+    def _get_id_from_link(link) -> str:
+        """Helper to extract ID from Beanie Link."""
+        if hasattr(link, 'ref'):
+            return str(link.ref.id)  # type: ignore
+        return str(link.id)  # type: ignore
+
+    @staticmethod
     async def create(
         user_id: PydanticObjectId,
         habit_id: PydanticObjectId,
@@ -85,6 +92,31 @@ class ProgressLogService:
         if fetch_links:
             return await ProgressLog.get(log_id, fetch_links=True)
         return await ProgressLog.get(log_id)
+
+    @staticmethod
+    async def get_by_id_and_user(
+        log_id: PydanticObjectId,
+        user_id: PydanticObjectId
+    ) -> Optional[ProgressLog]:
+        """
+        Get progress log by ID and verify it belongs to user.
+
+        Args:
+            log_id: ProgressLog's ObjectId
+            user_id: User's ObjectId
+
+        Returns:
+            ProgressLog document or None if not found or doesn't belong to user
+        """
+        log = await ProgressLog.get(log_id)
+        if not log:
+            return None
+
+        # Check ownership
+        if str(log.user.ref.id if hasattr(log.user, 'ref') else log.user.id) != str(user_id):  # type: ignore
+            return None
+
+        return log
 
     @staticmethod
     async def get_by_user(
@@ -258,6 +290,36 @@ class ProgressLogService:
         return log
 
     @staticmethod
+    async def update_for_user(
+        log_id: PydanticObjectId,
+        user_id: PydanticObjectId,
+        update_data: dict
+    ) -> Optional[ProgressLog]:
+        """
+        Update progress log after verifying ownership.
+
+        Args:
+            log_id: ProgressLog's ObjectId
+            user_id: User's ObjectId
+            update_data: Dictionary of fields to update
+
+        Returns:
+            Updated ProgressLog document or None if not found or doesn't belong to user
+        """
+        log = await ProgressLogService.get_by_id_and_user(log_id, user_id)
+        if not log:
+            return None
+
+        # Update only provided fields
+        for key, value in update_data.items():
+            if hasattr(log, key) and key not in ['id', 'created_at', 'user', 'habit']:
+                setattr(log, key, value)
+
+        await log.save()
+        logger.info(f"Updated progress log: {log_id} for user: {user_id}")
+        return log
+
+    @staticmethod
     async def delete(log_id: PydanticObjectId) -> bool:
         """
         Delete progress log by ID using Beanie's delete method.
@@ -274,6 +336,29 @@ class ProgressLogService:
 
         await log.delete()
         logger.info(f"Deleted progress log: {log_id}")
+        return True
+
+    @staticmethod
+    async def delete_for_user(
+        log_id: PydanticObjectId,
+        user_id: PydanticObjectId
+    ) -> bool:
+        """
+        Delete progress log after verifying ownership.
+
+        Args:
+            log_id: ProgressLog's ObjectId
+            user_id: User's ObjectId
+
+        Returns:
+            True if deleted, False if not found or doesn't belong to user
+        """
+        log = await ProgressLogService.get_by_id_and_user(log_id, user_id)
+        if not log:
+            return False
+
+        await log.delete()
+        logger.info(f"Deleted progress log: {log_id} for user: {user_id}")
         return True
 
     @staticmethod
