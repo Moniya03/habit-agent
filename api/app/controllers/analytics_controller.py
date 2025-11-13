@@ -1,12 +1,13 @@
 """
 Analytics controller/router for RL stats and analytics endpoints.
+Clean separation of concerns - controllers handle HTTP, services handle business logic.
 """
 
 from typing import Dict, Any
 from fastapi import APIRouter, status
 from beanie import PydanticObjectId
 
-from app.dependencies import RLStatsServiceDep, HabitServiceDep
+from app.dependencies import RLStatsServiceDep, HabitServiceDep, CurrentUser
 from app.schemas.responses import ApiResponse
 from app.schemas.stats_schemas import RLStatsResponse
 from app.exceptions import ResourceNotFoundException
@@ -17,77 +18,88 @@ logger = setup_logger(__name__)
 router = APIRouter(prefix="/stats", tags=["Analytics"])
 
 
+def _get_id_from_link(link) -> str:
+    """Helper to extract ID from Beanie Link."""
+    if hasattr(link, 'ref'):
+        return str(link.ref.id)  # type: ignore
+    return str(link.id)  # type: ignore
+
+
+async def _verify_habit_ownership(habit, user_id: str, habit_id: str):
+    """Helper to verify habit belongs to user."""
+    if not habit:
+        raise ResourceNotFoundException("Habit", habit_id)
+
+    habit_user_id = _get_id_from_link(habit.user)
+    if habit_user_id != user_id:
+        raise ResourceNotFoundException("Habit", habit_id)
+
+
 @router.get(
     "/{habit_id}",
     response_model=ApiResponse[RLStatsResponse],
-    summary="Get RL stats, action performance, avg reward",
-    description="Retrieve reinforcement learning statistics and action performance metrics for a habit"
+    summary="Get RL stats for habit"
 )
 async def get_rl_stats(
     habit_id: str,
-    rl_stats_service: RLStatsServiceDep,
-    habit_service: HabitServiceDep
+    current_user: CurrentUser,
+    habit_service: HabitServiceDep,
+    rl_stats_service: RLStatsServiceDep
 ) -> ApiResponse[RLStatsResponse]:
-    """
-    Get RL statistics for a habit.
-
-    Args:
-        habit_id: Habit ID
-        rl_stats_service: Injected RLStatsService dependency
-        habit_service: Injected HabitService dependency
-
-    Returns:
-        ApiResponse containing RL statistics and performance metrics
-
-    Raises:
-        ResourceNotFoundException: If habit or stats are not found
-    """
-    logger.info(f"Fetching RL stats for habit: {habit_id}")
-
+    """Get reinforcement learning statistics and action performance metrics for a habit."""
     try:
         habit_obj_id = PydanticObjectId(habit_id)
     except Exception:
         raise ResourceNotFoundException("Habit", habit_id)
 
-    # Verify habit exists
+    # Verify habit ownership
     habit = await habit_service.get_by_id(habit_obj_id)
     if not habit:
         raise ResourceNotFoundException("Habit", habit_id)
 
-    # Get RL stats for the habit
+    habit_user_id = _get_id_from_link(habit.user)
+    if habit_user_id != str(current_user.id):
+        raise ResourceNotFoundException("Habit", habit_id)
+
+    # Get RL stats
     rl_stats = await rl_stats_service.get_by_habit(habit_obj_id)
 
-    # If no stats exist yet, create a default response
+    # If no stats exist yet, return defaults
     if not rl_stats:
-        logger.info(f"No RL stats found for habit: {habit_id}, returning defaults")
-        stats_response = RLStatsResponse(
-            id="",
-            user_id=str(habit.user.ref.id),  # type: ignore
-            habit_id=str(habit.id),
-            habit_name=habit.name,
-            total_interactions=0,
-            average_reward=0.0,
-            best_action=None,
-            action_performance={},
-            updated_at=habit.created_at
+        return ApiResponse(
+            success=True,
+            message="No RL statistics found for this habit",
+            data=RLStatsResponse(
+                id="",
+                user_id=str(current_user.id) if current_user.id else "",
+                habit_id=str(habit.id),
+                habit_name=habit.name,
+                total_interactions=0,
+                average_reward=0.0,
+                best_action=None,
+                action_performance={},
+                updated_at=habit.created_at
+            )
         )
-    else:
-        # Use the first stats record (most recent)
-        stats = rl_stats[0]
 
-        # For now, create a placeholder for action_performance
-        # This can be enhanced later when interaction data is available
-        action_performance: Dict[str, Any] = {}
-        if stats.best_action:
-            action_performance[stats.best_action] = {
-                "count": stats.total_interactions,
-                "avg_reward": stats.average_reward
-            }
+    # Use the most recent stats
+    stats = rl_stats[0]
 
-        stats_response = RLStatsResponse(
+    # Build action performance data
+    action_performance: Dict[str, Any] = {}
+    if stats.best_action:
+        action_performance[stats.best_action] = {
+            "count": stats.total_interactions,
+            "avg_reward": stats.average_reward
+        }
+
+    return ApiResponse(
+        success=True,
+        message="RL statistics retrieved successfully",
+        data=RLStatsResponse(
             id=str(stats.id),
-            user_id=str(stats.user.ref.id),  # type: ignore
-            habit_id=str(stats.habit.ref.id),  # type: ignore
+            user_id=_get_id_from_link(stats.user),
+            habit_id=_get_id_from_link(stats.habit),
             habit_name=habit.name,
             total_interactions=stats.total_interactions,
             average_reward=round(stats.average_reward, 4),
@@ -95,11 +107,4 @@ async def get_rl_stats(
             action_performance=action_performance,
             updated_at=stats.updated_at
         )
-
-    logger.info(f"RL stats retrieved for habit: {habit_id}")
-
-    return ApiResponse(
-        success=True,
-        message="RL statistics retrieved successfully",
-        data=stats_response
     )

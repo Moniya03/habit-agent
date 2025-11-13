@@ -20,9 +20,6 @@ import {
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-// Mock user ID - replace with actual auth
-const MOCK_USER_ID = "507f1f77bcf86cd799439011";
-
 export function Dashboard() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [todayProgress, setTodayProgress] = useState<Map<string, boolean>>(
@@ -44,7 +41,7 @@ export function Dashboard() {
     try {
       setLoading(true);
       // Load active habits
-      const habitsData = await habitService.getActive(MOCK_USER_ID);
+      const habitsData = await habitService.getActive();
       setHabits(habitsData);
 
       // Calculate stats

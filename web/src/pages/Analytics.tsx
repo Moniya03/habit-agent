@@ -17,8 +17,6 @@ import type { Habit, HabitProgress, RLStats } from "@/types";
 import { Award, Calendar, Flame, Target, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 
-const MOCK_USER_ID = "507f1f77bcf86cd799439011";
-
 export function Analytics() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [habitProgress, setHabitProgress] = useState<
@@ -34,7 +32,7 @@ export function Analytics() {
   const loadAnalytics = async () => {
     try {
       setLoading(true);
-      const habitsData = await habitService.getAll(MOCK_USER_ID);
+      const habitsData = await habitService.getAll();
       setHabits(habitsData);
 
       const progressMap = new Map<string, HabitProgress>();

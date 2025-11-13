@@ -10,7 +10,6 @@ from datetime import datetime
 class HabitCreateRequest(BaseModel):
     """Request schema for creating a habit."""
 
-    user_id: str = Field(..., description="User ID who owns the habit")
     name: str = Field(..., min_length=1, max_length=100, description="Habit name")
     goal: Optional[str] = Field(None, max_length=500, description="Goal description")
     time_preference: Optional[str] = Field(None, description="Preferred time (morning/evening)")
@@ -19,7 +18,6 @@ class HabitCreateRequest(BaseModel):
     class Config:
         json_schema_extra = {
             "example": {
-                "user_id": "507f1f77bcf86cd799439011",
                 "name": "Morning Workout",
                 "goal": "Exercise 5 days a week",
                 "time_preference": "morning",

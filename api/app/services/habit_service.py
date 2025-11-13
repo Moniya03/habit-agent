@@ -1,10 +1,10 @@
 """
 Habit service for managing habit operations.
+Follows repository pattern with clean separation of concerns.
 """
 
 from typing import List, Optional
 from beanie import PydanticObjectId
-from datetime import datetime
 
 from app.models.habits import Habit
 from app.models.users import User
@@ -14,7 +14,7 @@ logger = setup_logger(__name__)
 
 
 class HabitService:
-    """Service class for Habit CRUD operations."""
+    """Service class for Habit CRUD operations using Beanie's built-in methods."""
 
     @staticmethod
     async def create(
@@ -38,31 +38,30 @@ class HabitService:
 
         Returns:
             Created Habit document
-        """
-        try:
-            user = await User.get(user_id)
-            if not user:
-                raise ValueError(f"User not found: {user_id}")
 
-            habit = Habit(
-                user=user,  # type: ignore
-                name=name,
-                goal=goal,
-                time_preference=time_preference,
-                category=category,
-                is_active=is_active,
-            )
-            await habit.insert()
-            logger.info(f"Created habit: {habit.name} for user {user_id} (ID: {habit.id})")
-            return habit
-        except Exception as e:
-            logger.error(f"Error creating habit {name} for user {user_id}: {e}", exc_info=True)
-            raise
+        Raises:
+            ValueError: If user not found
+        """
+        user = await User.get(user_id)
+        if not user:
+            raise ValueError(f"User not found: {user_id}")
+
+        habit = Habit(
+            user=user,  # type: ignore
+            name=name,
+            goal=goal,
+            time_preference=time_preference,
+            category=category,
+            is_active=is_active,
+        )
+        await habit.insert()
+        logger.info(f"Created habit: {habit.name} for user {user_id} (ID: {habit.id})")
+        return habit
 
     @staticmethod
     async def get_by_id(habit_id: PydanticObjectId, fetch_links: bool = False) -> Optional[Habit]:
         """
-        Get habit by ID.
+        Get habit by ID using Beanie's get method.
 
         Args:
             habit_id: Habit's ObjectId
@@ -71,20 +70,9 @@ class HabitService:
         Returns:
             Habit document or None if not found
         """
-        try:
-            if fetch_links:
-                habit = await Habit.get(habit_id, fetch_links=True)
-            else:
-                habit = await Habit.get(habit_id)
-
-            if habit:
-                logger.debug(f"Retrieved habit by ID: {habit_id}")
-            else:
-                logger.warning(f"Habit not found: {habit_id}")
-            return habit
-        except Exception as e:
-            logger.error(f"Error getting habit {habit_id}: {e}", exc_info=True)
-            raise
+        if fetch_links:
+            return await Habit.get(habit_id, fetch_links=True)
+        return await Habit.get(habit_id)
 
     @staticmethod
     async def get_by_user(
@@ -94,7 +82,7 @@ class HabitService:
         limit: int = 100,
     ) -> List[Habit]:
         """
-        Get all habits for a user.
+        Get all habits for a user using Beanie's find method.
 
         Args:
             user_id: User's ObjectId
@@ -105,17 +93,11 @@ class HabitService:
         Returns:
             List of Habit documents
         """
-        try:
-            query = Habit.find(Habit.user.id == user_id)  # type: ignore
-            if is_active is not None:
-                query = query.find(Habit.is_active == is_active)
+        query = Habit.find(Habit.user.id == user_id)  # type: ignore
+        if is_active is not None:
+            query = query.find(Habit.is_active == is_active)
 
-            habits = await query.skip(skip).limit(limit).to_list()
-            logger.debug(f"Retrieved {len(habits)} habits for user {user_id}")
-            return habits
-        except Exception as e:
-            logger.error(f"Error getting habits for user {user_id}: {e}", exc_info=True)
-            raise
+        return await query.skip(skip).limit(limit).to_list()
 
     @staticmethod
     async def get_by_category(
@@ -124,7 +106,7 @@ class HabitService:
         limit: int = 100,
     ) -> List[Habit]:
         """
-        Get habits by category.
+        Get habits by category using Beanie's find method.
 
         Args:
             category: Habit category
@@ -134,18 +116,12 @@ class HabitService:
         Returns:
             List of Habit documents
         """
-        try:
-            habits = await Habit.find(Habit.category == category).skip(skip).limit(limit).to_list()
-            logger.debug(f"Retrieved {len(habits)} habits for category {category}")
-            return habits
-        except Exception as e:
-            logger.error(f"Error getting habits by category {category}: {e}", exc_info=True)
-            raise
+        return await Habit.find(Habit.category == category).skip(skip).limit(limit).to_list()
 
     @staticmethod
     async def get_all(skip: int = 0, limit: int = 100) -> List[Habit]:
         """
-        Get all habits with pagination.
+        Get all habits with pagination using Beanie's find_all method.
 
         Args:
             skip: Number of records to skip
@@ -154,81 +130,37 @@ class HabitService:
         Returns:
             List of Habit documents
         """
-        try:
-            habits = await Habit.find_all().skip(skip).limit(limit).to_list()
-            logger.debug(f"Retrieved {len(habits)} habits (skip={skip}, limit={limit})")
-            return habits
-        except Exception as e:
-            logger.error(f"Error getting all habits: {e}", exc_info=True)
-            raise
+        return await Habit.find_all().skip(skip).limit(limit).to_list()
 
     @staticmethod
-    async def update(habit_id: PydanticObjectId, **kwargs) -> Optional[Habit]:
+    async def update(habit_id: PydanticObjectId, update_data: dict) -> Optional[Habit]:
         """
-        Update habit fields.
+        Update habit fields using Beanie's save method.
 
         Args:
             habit_id: Habit's ObjectId
-            **kwargs: Fields to update
+            update_data: Dictionary of fields to update
 
         Returns:
             Updated Habit document or None if not found
         """
-        try:
-            habit = await Habit.get(habit_id)
-            if not habit:
-                logger.warning(f"Habit not found for update: {habit_id}")
-                return None
+        habit = await Habit.get(habit_id)
+        if not habit:
+            return None
 
-            for key, value in kwargs.items():
-                if hasattr(habit, key):
-                    setattr(habit, key, value)
+        # Update only provided fields
+        for key, value in update_data.items():
+            if hasattr(habit, key) and key not in ['id', 'created_at', 'user']:
+                setattr(habit, key, value)
 
-            await habit.save()
-            logger.info(f"Updated habit: {habit_id}")
-            return habit
-        except Exception as e:
-            logger.error(f"Error updating habit {habit_id}: {e}", exc_info=True)
-            raise
-
-    @staticmethod
-    async def deactivate(habit_id: PydanticObjectId) -> Optional[Habit]:
-        """
-        Deactivate a habit.
-
-        Args:
-            habit_id: Habit's ObjectId
-
-        Returns:
-            Updated Habit document or None if not found
-        """
-        try:
-            return await HabitService.update(habit_id, is_active=False)
-        except Exception as e:
-            logger.error(f"Error deactivating habit {habit_id}: {e}", exc_info=True)
-            raise
-
-    @staticmethod
-    async def activate(habit_id: PydanticObjectId) -> Optional[Habit]:
-        """
-        Activate a habit.
-
-        Args:
-            habit_id: Habit's ObjectId
-
-        Returns:
-            Updated Habit document or None if not found
-        """
-        try:
-            return await HabitService.update(habit_id, is_active=True)
-        except Exception as e:
-            logger.error(f"Error activating habit {habit_id}: {e}", exc_info=True)
-            raise
+        await habit.save()
+        logger.info(f"Updated habit: {habit_id}")
+        return habit
 
     @staticmethod
     async def delete(habit_id: PydanticObjectId) -> bool:
         """
-        Delete habit by ID.
+        Delete habit by ID using Beanie's delete method.
 
         Args:
             habit_id: Habit's ObjectId
@@ -236,37 +168,25 @@ class HabitService:
         Returns:
             True if deleted, False if not found
         """
-        try:
-            habit = await Habit.get(habit_id)
-            if not habit:
-                logger.warning(f"Habit not found for deletion: {habit_id}")
-                return False
+        habit = await Habit.get(habit_id)
+        if not habit:
+            return False
 
-            await habit.delete()
-            logger.info(f"Deleted habit: {habit_id}")
-            return True
-        except Exception as e:
-            logger.error(f"Error deleting habit {habit_id}: {e}", exc_info=True)
-            raise
+        await habit.delete()
+        logger.info(f"Deleted habit: {habit_id}")
+        return True
 
     @staticmethod
     async def count(user_id: Optional[PydanticObjectId] = None) -> int:
         """
-        Get count of habits, optionally filtered by user.
+        Get count of habits using Beanie's count method.
 
         Args:
-            user_id: User's ObjectId (optional)
+            user_id: User's ObjectId (optional filter)
 
         Returns:
             Total number of habits
         """
-        try:
-            if user_id:
-                count = await Habit.find(Habit.user.id == user_id).count()  # type: ignore
-            else:
-                count = await Habit.count()
-            logger.debug(f"Total habits count: {count}")
-            return count
-        except Exception as e:
-            logger.error(f"Error counting habits: {e}", exc_info=True)
-            raise
+        if user_id:
+            return await Habit.find(Habit.user.id == user_id).count()  # type: ignore
+        return await Habit.count()

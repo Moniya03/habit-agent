@@ -1,5 +1,6 @@
 """
 Interaction service for managing interaction operations.
+Follows repository pattern with clean separation of concerns.
 """
 
 from typing import List, Optional, Literal
@@ -16,7 +17,7 @@ logger = setup_logger(__name__)
 
 
 class InteractionService:
-    """Service class for Interaction CRUD operations."""
+    """Service class for Interaction CRUD operations using Beanie's built-in methods."""
 
     @staticmethod
     async def create(
@@ -38,39 +39,35 @@ class InteractionService:
 
         Returns:
             Created Interaction document
+
+        Raises:
+            ValueError: If user or habit not found
         """
-        try:
-            user = await User.get(user_id)
-            if not user:
-                raise ValueError(f"User not found: {user_id}")
+        user = await User.get(user_id)
+        if not user:
+            raise ValueError(f"User not found: {user_id}")
 
-            habit = await Habit.get(habit_id)
-            if not habit:
-                raise ValueError(f"Habit not found: {habit_id}")
+        habit = await Habit.get(habit_id)
+        if not habit:
+            raise ValueError(f"Habit not found: {habit_id}")
 
-            interaction = Interaction(
-                user=user,  # type: ignore
-                habit=habit,  # type: ignore
-                context=context,
-                action=action,
-                reward=reward,
-            )
-            await interaction.insert()
-            logger.info(
-                f"Created interaction for user {user_id}, habit {habit_id}, action: {action} (ID: {interaction.id})"
-            )
-            return interaction
-        except Exception as e:
-            logger.error(
-                f"Error creating interaction for user {user_id}, habit {habit_id}: {e}",
-                exc_info=True,
-            )
-            raise
+        interaction = Interaction(
+            user=user,  # type: ignore
+            habit=habit,  # type: ignore
+            context=context,
+            action=action,
+            reward=reward,
+        )
+        await interaction.insert()
+        logger.info(
+            f"Created interaction for user {user_id}, habit {habit_id}, action: {action} (ID: {interaction.id})"
+        )
+        return interaction
 
     @staticmethod
     async def get_by_id(interaction_id: PydanticObjectId, fetch_links: bool = False) -> Optional[Interaction]:
         """
-        Get interaction by ID.
+        Get interaction by ID using Beanie's get method.
 
         Args:
             interaction_id: Interaction's ObjectId
@@ -79,20 +76,9 @@ class InteractionService:
         Returns:
             Interaction document or None if not found
         """
-        try:
-            if fetch_links:
-                interaction = await Interaction.get(interaction_id, fetch_links=True)
-            else:
-                interaction = await Interaction.get(interaction_id)
-
-            if interaction:
-                logger.debug(f"Retrieved interaction by ID: {interaction_id}")
-            else:
-                logger.warning(f"Interaction not found: {interaction_id}")
-            return interaction
-        except Exception as e:
-            logger.error(f"Error getting interaction {interaction_id}: {e}", exc_info=True)
-            raise
+        if fetch_links:
+            return await Interaction.get(interaction_id, fetch_links=True)
+        return await Interaction.get(interaction_id)
 
     @staticmethod
     async def get_by_user(
@@ -101,7 +87,7 @@ class InteractionService:
         limit: int = 100,
     ) -> List[Interaction]:
         """
-        Get all interactions for a user.
+        Get all interactions for a user using Beanie's find method.
 
         Args:
             user_id: User's ObjectId
@@ -111,19 +97,13 @@ class InteractionService:
         Returns:
             List of Interaction documents
         """
-        try:
-            interactions = (
-                await Interaction.find(Interaction.user.id == user_id)  # type: ignore
-                .sort(-Interaction.timestamp)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
-            )
-            logger.debug(f"Retrieved {len(interactions)} interactions for user {user_id}")
-            return interactions
-        except Exception as e:
-            logger.error(f"Error getting interactions for user {user_id}: {e}", exc_info=True)
-            raise
+        return await (
+            Interaction.find(Interaction.user.id == user_id)  # type: ignore
+            .sort(-Interaction.timestamp)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def get_by_habit(
@@ -132,7 +112,7 @@ class InteractionService:
         limit: int = 100,
     ) -> List[Interaction]:
         """
-        Get all interactions for a habit.
+        Get all interactions for a habit using Beanie's find method.
 
         Args:
             habit_id: Habit's ObjectId
@@ -142,19 +122,13 @@ class InteractionService:
         Returns:
             List of Interaction documents
         """
-        try:
-            interactions = (
-                await Interaction.find(Interaction.habit.id == habit_id)  # type: ignore
-                .sort(-Interaction.timestamp)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
-            )
-            logger.debug(f"Retrieved {len(interactions)} interactions for habit {habit_id}")
-            return interactions
-        except Exception as e:
-            logger.error(f"Error getting interactions for habit {habit_id}: {e}", exc_info=True)
-            raise
+        return await (
+            Interaction.find(Interaction.habit.id == habit_id)  # type: ignore
+            .sort(-Interaction.timestamp)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def get_by_user_and_habit(
@@ -164,7 +138,7 @@ class InteractionService:
         limit: int = 100,
     ) -> List[Interaction]:
         """
-        Get interactions for a specific user and habit.
+        Get interactions for a specific user and habit using Beanie's find method.
 
         Args:
             user_id: User's ObjectId
@@ -175,27 +149,16 @@ class InteractionService:
         Returns:
             List of Interaction documents
         """
-        try:
-            interactions = (
-                await Interaction.find(
-                    Interaction.user.id == user_id,  # type: ignore
-                    Interaction.habit.id == habit_id,  # type: ignore
-                )
-                .sort(-Interaction.timestamp)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
+        return await (
+            Interaction.find(
+                Interaction.user.id == user_id,  # type: ignore
+                Interaction.habit.id == habit_id,  # type: ignore
             )
-            logger.debug(
-                f"Retrieved {len(interactions)} interactions for user {user_id} and habit {habit_id}"
-            )
-            return interactions
-        except Exception as e:
-            logger.error(
-                f"Error getting interactions for user {user_id} and habit {habit_id}: {e}",
-                exc_info=True,
-            )
-            raise
+            .sort(-Interaction.timestamp)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def get_by_action(
@@ -204,7 +167,7 @@ class InteractionService:
         limit: int = 100,
     ) -> List[Interaction]:
         """
-        Get interactions by action type.
+        Get interactions by action type using Beanie's find method.
 
         Args:
             action: Action type
@@ -214,19 +177,13 @@ class InteractionService:
         Returns:
             List of Interaction documents
         """
-        try:
-            interactions = (
-                await Interaction.find(Interaction.action == action)
-                .sort(-Interaction.timestamp)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
-            )
-            logger.debug(f"Retrieved {len(interactions)} interactions for action {action}")
-            return interactions
-        except Exception as e:
-            logger.error(f"Error getting interactions by action {action}: {e}", exc_info=True)
-            raise
+        return await (
+            Interaction.find(Interaction.action == action)
+            .sort(-Interaction.timestamp)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def get_recent(
@@ -237,7 +194,7 @@ class InteractionService:
         limit: int = 100,
     ) -> List[Interaction]:
         """
-        Get recent interactions within specified days.
+        Get recent interactions within specified days using Beanie's find method.
 
         Args:
             user_id: User's ObjectId (optional)
@@ -249,26 +206,20 @@ class InteractionService:
         Returns:
             List of Interaction documents
         """
-        try:
-            cutoff_date = datetime.utcnow() - timedelta(days=days)
-            query = Interaction.find(Interaction.timestamp >= cutoff_date)
+        cutoff_date = datetime.utcnow() - timedelta(days=days)
+        query = Interaction.find(Interaction.timestamp >= cutoff_date)
 
-            if user_id:
-                query = query.find(Interaction.user.id == user_id)  # type: ignore
-            if habit_id:
-                query = query.find(Interaction.habit.id == habit_id)  # type: ignore
+        if user_id:
+            query = query.find(Interaction.user.id == user_id)  # type: ignore
+        if habit_id:
+            query = query.find(Interaction.habit.id == habit_id)  # type: ignore
 
-            interactions = await query.sort(-Interaction.timestamp).skip(skip).limit(limit).to_list()  # type: ignore
-            logger.debug(f"Retrieved {len(interactions)} recent interactions (last {days} days)")
-            return interactions
-        except Exception as e:
-            logger.error(f"Error getting recent interactions: {e}", exc_info=True)
-            raise
+        return await query.sort(-Interaction.timestamp).skip(skip).limit(limit).to_list()  # type: ignore
 
     @staticmethod
     async def get_all(skip: int = 0, limit: int = 100) -> List[Interaction]:
         """
-        Get all interactions with pagination.
+        Get all interactions with pagination using Beanie's find_all method.
 
         Args:
             skip: Number of records to skip
@@ -277,24 +228,18 @@ class InteractionService:
         Returns:
             List of Interaction documents
         """
-        try:
-            interactions = (
-                await Interaction.find_all()
-                .sort(-Interaction.timestamp)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
-            )
-            logger.debug(f"Retrieved {len(interactions)} interactions (skip={skip}, limit={limit})")
-            return interactions
-        except Exception as e:
-            logger.error(f"Error getting all interactions: {e}", exc_info=True)
-            raise
+        return await (
+            Interaction.find_all()
+            .sort(-Interaction.timestamp)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def delete(interaction_id: PydanticObjectId) -> bool:
         """
-        Delete interaction by ID.
+        Delete interaction by ID using Beanie's delete method.
 
         Args:
             interaction_id: Interaction's ObjectId
@@ -302,18 +247,13 @@ class InteractionService:
         Returns:
             True if deleted, False if not found
         """
-        try:
-            interaction = await Interaction.get(interaction_id)
-            if not interaction:
-                logger.warning(f"Interaction not found for deletion: {interaction_id}")
-                return False
+        interaction = await Interaction.get(interaction_id)
+        if not interaction:
+            return False
 
-            await interaction.delete()
-            logger.info(f"Deleted interaction: {interaction_id}")
-            return True
-        except Exception as e:
-            logger.error(f"Error deleting interaction {interaction_id}: {e}", exc_info=True)
-            raise
+        await interaction.delete()
+        logger.info(f"Deleted interaction: {interaction_id}")
+        return True
 
     @staticmethod
     async def count(
@@ -321,7 +261,7 @@ class InteractionService:
         habit_id: Optional[PydanticObjectId] = None,
     ) -> int:
         """
-        Get count of interactions, optionally filtered by user and/or habit.
+        Get count of interactions using Beanie's count method.
 
         Args:
             user_id: User's ObjectId (optional)
@@ -330,19 +270,13 @@ class InteractionService:
         Returns:
             Total number of interactions
         """
-        try:
-            query = Interaction.find()
-            if user_id:
-                query = query.find(Interaction.user.id == user_id)  # type: ignore
-            if habit_id:
-                query = query.find(Interaction.habit.id == habit_id)  # type: ignore
+        query = Interaction.find()
+        if user_id:
+            query = query.find(Interaction.user.id == user_id)  # type: ignore
+        if habit_id:
+            query = query.find(Interaction.habit.id == habit_id)  # type: ignore
 
-            count = await query.count()
-            logger.debug(f"Total interactions count: {count}")
-            return count
-        except Exception as e:
-            logger.error(f"Error counting interactions: {e}", exc_info=True)
-            raise
+        return await query.count()
 
     @staticmethod
     async def calculate_average_reward(
@@ -359,21 +293,16 @@ class InteractionService:
         Returns:
             Average reward value
         """
-        try:
-            query = Interaction.find()
-            if user_id:
-                query = query.find(Interaction.user.id == user_id)  # type: ignore
-            if habit_id:
-                query = query.find(Interaction.habit.id == habit_id)  # type: ignore
+        query = Interaction.find()
+        if user_id:
+            query = query.find(Interaction.user.id == user_id)  # type: ignore
+        if habit_id:
+            query = query.find(Interaction.habit.id == habit_id)  # type: ignore
 
-            interactions = await query.to_list()
-            if not interactions:
-                return 0.0
+        interactions = await query.to_list()
+        if not interactions:
+            return 0.0
 
-            total_reward = sum(interaction.reward for interaction in interactions)
-            avg_reward = total_reward / len(interactions)
-            logger.debug(f"Average reward: {avg_reward:.4f}")
-            return avg_reward
-        except Exception as e:
-            logger.error(f"Error calculating average reward: {e}", exc_info=True)
-            raise
+        total_reward = sum(interaction.reward for interaction in interactions)
+        return total_reward / len(interactions)
+

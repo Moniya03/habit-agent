@@ -30,8 +30,6 @@ import type { Habit, HabitCreate, HabitUpdate } from "@/types";
 import { Calendar, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-const MOCK_USER_ID = "507f1f77bcf86cd799439011";
-
 const TIME_PREFERENCES = ["morning", "afternoon", "evening", "anytime"];
 const CATEGORIES = [
   "health",
@@ -50,7 +48,6 @@ export function Habits() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedHabit, setSelectedHabit] = useState<Habit | null>(null);
   const [formData, setFormData] = useState<HabitCreate>({
-    user_id: MOCK_USER_ID,
     name: "",
     goal: "",
     time_preference: "anytime",
@@ -64,7 +61,7 @@ export function Habits() {
   const loadHabits = async () => {
     try {
       setLoading(true);
-      const data = await habitService.getAll(MOCK_USER_ID);
+      const data = await habitService.getAll();
       setHabits(data);
     } catch (error) {
       console.error("Error loading habits:", error);
@@ -79,7 +76,6 @@ export function Habits() {
       await habitService.create(formData);
       setIsCreateOpen(false);
       setFormData({
-        user_id: MOCK_USER_ID,
         name: "",
         goal: "",
         time_preference: "anytime",
@@ -125,7 +121,6 @@ export function Habits() {
   const openEditDialog = (habit: Habit) => {
     setSelectedHabit(habit);
     setFormData({
-      user_id: MOCK_USER_ID,
       name: habit.name,
       goal: habit.goal || "",
       time_preference: habit.time_preference as any,

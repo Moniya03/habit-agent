@@ -1,5 +1,6 @@
 """
 Progress log service for managing progress tracking operations.
+Follows repository pattern with clean separation of concerns.
 """
 
 from typing import List, Optional
@@ -15,7 +16,7 @@ logger = setup_logger(__name__)
 
 
 class ProgressLogService:
-    """Service class for ProgressLog CRUD operations."""
+    """Service class for ProgressLog CRUD operations using Beanie's built-in methods."""
 
     @staticmethod
     async def create(
@@ -41,42 +42,38 @@ class ProgressLogService:
 
         Returns:
             Created ProgressLog document
+
+        Raises:
+            ValueError: If user or habit not found
         """
-        try:
-            user = await User.get(user_id)
-            if not user:
-                raise ValueError(f"User not found: {user_id}")
+        user = await User.get(user_id)
+        if not user:
+            raise ValueError(f"User not found: {user_id}")
 
-            habit = await Habit.get(habit_id)
-            if not habit:
-                raise ValueError(f"Habit not found: {habit_id}")
+        habit = await Habit.get(habit_id)
+        if not habit:
+            raise ValueError(f"Habit not found: {habit_id}")
 
-            progress_log = ProgressLog(
-                user=user,  # type: ignore
-                habit=habit,  # type: ignore
-                log_date=log_date or date.today(),
-                completed=completed,
-                streak=streak,
-                sentiment=sentiment,
-                notes=notes,
-            )
-            await progress_log.insert()
-            logger.info(
-                f"Created progress log for user {user_id}, habit {habit_id}, "
-                f"completed: {completed} (ID: {progress_log.id})"
-            )
-            return progress_log
-        except Exception as e:
-            logger.error(
-                f"Error creating progress log for user {user_id}, habit {habit_id}: {e}",
-                exc_info=True,
-            )
-            raise
+        progress_log = ProgressLog(
+            user=user,  # type: ignore
+            habit=habit,  # type: ignore
+            log_date=log_date or date.today(),
+            completed=completed,
+            streak=streak,
+            sentiment=sentiment,
+            notes=notes,
+        )
+        await progress_log.insert()
+        logger.info(
+            f"Created progress log for user {user_id}, habit {habit_id}, "
+            f"completed: {completed} (ID: {progress_log.id})"
+        )
+        return progress_log
 
     @staticmethod
     async def get_by_id(log_id: PydanticObjectId, fetch_links: bool = False) -> Optional[ProgressLog]:
         """
-        Get progress log by ID.
+        Get progress log by ID using Beanie's get method.
 
         Args:
             log_id: ProgressLog's ObjectId
@@ -85,20 +82,9 @@ class ProgressLogService:
         Returns:
             ProgressLog document or None if not found
         """
-        try:
-            if fetch_links:
-                log = await ProgressLog.get(log_id, fetch_links=True)
-            else:
-                log = await ProgressLog.get(log_id)
-
-            if log:
-                logger.debug(f"Retrieved progress log by ID: {log_id}")
-            else:
-                logger.warning(f"Progress log not found: {log_id}")
-            return log
-        except Exception as e:
-            logger.error(f"Error getting progress log {log_id}: {e}", exc_info=True)
-            raise
+        if fetch_links:
+            return await ProgressLog.get(log_id, fetch_links=True)
+        return await ProgressLog.get(log_id)
 
     @staticmethod
     async def get_by_user(
@@ -107,7 +93,7 @@ class ProgressLogService:
         limit: int = 100,
     ) -> List[ProgressLog]:
         """
-        Get all progress logs for a user.
+        Get all progress logs for a user using Beanie's find method.
 
         Args:
             user_id: User's ObjectId
@@ -117,19 +103,13 @@ class ProgressLogService:
         Returns:
             List of ProgressLog documents
         """
-        try:
-            logs = (
-                await ProgressLog.find(ProgressLog.user.id == user_id)  # type: ignore
-                .sort(-ProgressLog.log_date)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
-            )
-            logger.debug(f"Retrieved {len(logs)} progress logs for user {user_id}")
-            return logs
-        except Exception as e:
-            logger.error(f"Error getting progress logs for user {user_id}: {e}", exc_info=True)
-            raise
+        return await (
+            ProgressLog.find(ProgressLog.user.id == user_id)  # type: ignore
+            .sort(-ProgressLog.log_date)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def get_by_habit(
@@ -138,7 +118,7 @@ class ProgressLogService:
         limit: int = 100,
     ) -> List[ProgressLog]:
         """
-        Get all progress logs for a habit.
+        Get all progress logs for a habit using Beanie's find method.
 
         Args:
             habit_id: Habit's ObjectId
@@ -148,19 +128,13 @@ class ProgressLogService:
         Returns:
             List of ProgressLog documents
         """
-        try:
-            logs = (
-                await ProgressLog.find(ProgressLog.habit.id == habit_id)  # type: ignore
-                .sort(-ProgressLog.log_date)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
-            )
-            logger.debug(f"Retrieved {len(logs)} progress logs for habit {habit_id}")
-            return logs
-        except Exception as e:
-            logger.error(f"Error getting progress logs for habit {habit_id}: {e}", exc_info=True)
-            raise
+        return await (
+            ProgressLog.find(ProgressLog.habit.id == habit_id)  # type: ignore
+            .sort(-ProgressLog.log_date)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def get_by_user_and_habit(
@@ -170,7 +144,7 @@ class ProgressLogService:
         limit: int = 100,
     ) -> List[ProgressLog]:
         """
-        Get progress logs for a specific user and habit.
+        Get progress logs for a specific user and habit using Beanie's find method.
 
         Args:
             user_id: User's ObjectId
@@ -181,25 +155,16 @@ class ProgressLogService:
         Returns:
             List of ProgressLog documents
         """
-        try:
-            logs = (
-                await ProgressLog.find(
-                    ProgressLog.user.id == user_id,  # type: ignore
-                    ProgressLog.habit.id == habit_id,  # type: ignore
-                )
-                .sort(-ProgressLog.log_date)  # type: ignore
-                .skip(skip)
-                .limit(limit)
-                .to_list()
+        return await (
+            ProgressLog.find(
+                ProgressLog.user.id == user_id,  # type: ignore
+                ProgressLog.habit.id == habit_id,  # type: ignore
             )
-            logger.debug(f"Retrieved {len(logs)} progress logs for user {user_id} and habit {habit_id}")
-            return logs
-        except Exception as e:
-            logger.error(
-                f"Error getting progress logs for user {user_id} and habit {habit_id}: {e}",
-                exc_info=True,
-            )
-            raise
+            .sort(-ProgressLog.log_date)  # type: ignore
+            .skip(skip)
+            .limit(limit)
+            .to_list()
+        )
 
     @staticmethod
     async def get_by_date_range(
@@ -211,7 +176,7 @@ class ProgressLogService:
         limit: int = 100,
     ) -> List[ProgressLog]:
         """
-        Get progress logs within a date range.
+        Get progress logs within a date range using Beanie's find method.
 
         Args:
             start_date: Start date of range
@@ -224,61 +189,17 @@ class ProgressLogService:
         Returns:
             List of ProgressLog documents
         """
-        try:
-            query = ProgressLog.find(
-                ProgressLog.log_date >= start_date,
-                ProgressLog.log_date <= end_date,
-            )
+        query = ProgressLog.find(
+            ProgressLog.log_date >= start_date,
+            ProgressLog.log_date <= end_date,
+        )
 
-            if user_id:
-                query = query.find(ProgressLog.user.id == user_id)  # type: ignore
-            if habit_id:
-                query = query.find(ProgressLog.habit.id == habit_id)  # type: ignore
+        if user_id:
+            query = query.find(ProgressLog.user.id == user_id)  # type: ignore
+        if habit_id:
+            query = query.find(ProgressLog.habit.id == habit_id)  # type: ignore
 
-            logs = await query.sort(-ProgressLog.log_date).skip(skip).limit(limit).to_list()  # type: ignore
-            logger.debug(
-                f"Retrieved {len(logs)} progress logs between {start_date} and {end_date}"
-            )
-            return logs
-        except Exception as e:
-            logger.error(f"Error getting progress logs by date range: {e}", exc_info=True)
-            raise
-
-    @staticmethod
-    async def get_by_completion_status(
-        completed: bool,
-        user_id: Optional[PydanticObjectId] = None,
-        habit_id: Optional[PydanticObjectId] = None,
-        skip: int = 0,
-        limit: int = 100,
-    ) -> List[ProgressLog]:
-        """
-        Get progress logs by completion status.
-
-        Args:
-            completed: Completion status to filter
-            user_id: User's ObjectId (optional)
-            habit_id: Habit's ObjectId (optional)
-            skip: Number of records to skip
-            limit: Maximum number of records to return
-
-        Returns:
-            List of ProgressLog documents
-        """
-        try:
-            query = ProgressLog.find(ProgressLog.completed == completed)
-
-            if user_id:
-                query = query.find(ProgressLog.user.id == user_id)  # type: ignore
-            if habit_id:
-                query = query.find(ProgressLog.habit.id == habit_id)  # type: ignore
-
-            logs = await query.sort(-ProgressLog.log_date).skip(skip).limit(limit).to_list()  # type: ignore
-            logger.debug(f"Retrieved {len(logs)} progress logs with completed={completed}")
-            return logs
-        except Exception as e:
-            logger.error(f"Error getting progress logs by completion status: {e}", exc_info=True)
-            raise
+        return await query.sort(-ProgressLog.log_date).skip(skip).limit(limit).to_list()  # type: ignore
 
     @staticmethod
     async def get_recent(
@@ -289,7 +210,7 @@ class ProgressLogService:
         limit: int = 100,
     ) -> List[ProgressLog]:
         """
-        Get recent progress logs within specified days.
+        Get recent progress logs within specified days using Beanie's find method.
 
         Args:
             user_id: User's ObjectId (optional)
@@ -301,55 +222,45 @@ class ProgressLogService:
         Returns:
             List of ProgressLog documents
         """
-        try:
-            cutoff_date = date.today() - timedelta(days=days)
-            query = ProgressLog.find(ProgressLog.log_date >= cutoff_date)
+        cutoff_date = date.today() - timedelta(days=days)
+        query = ProgressLog.find(ProgressLog.log_date >= cutoff_date)
 
-            if user_id:
-                query = query.find(ProgressLog.user.id == user_id)  # type: ignore
-            if habit_id:
-                query = query.find(ProgressLog.habit.id == habit_id)  # type: ignore
+        if user_id:
+            query = query.find(ProgressLog.user.id == user_id)  # type: ignore
+        if habit_id:
+            query = query.find(ProgressLog.habit.id == habit_id)  # type: ignore
 
-            logs = await query.sort(-ProgressLog.log_date).skip(skip).limit(limit).to_list()  # type: ignore
-            logger.debug(f"Retrieved {len(logs)} recent progress logs (last {days} days)")
-            return logs
-        except Exception as e:
-            logger.error(f"Error getting recent progress logs: {e}", exc_info=True)
-            raise
+        return await query.sort(-ProgressLog.log_date).skip(skip).limit(limit).to_list()  # type: ignore
 
     @staticmethod
-    async def update(log_id: PydanticObjectId, **kwargs) -> Optional[ProgressLog]:
+    async def update(log_id: PydanticObjectId, update_data: dict) -> Optional[ProgressLog]:
         """
-        Update progress log fields.
+        Update progress log fields using Beanie's save method.
 
         Args:
             log_id: ProgressLog's ObjectId
-            **kwargs: Fields to update
+            update_data: Dictionary of fields to update
 
         Returns:
             Updated ProgressLog document or None if not found
         """
-        try:
-            log = await ProgressLog.get(log_id)
-            if not log:
-                logger.warning(f"Progress log not found for update: {log_id}")
-                return None
+        log = await ProgressLog.get(log_id)
+        if not log:
+            return None
 
-            for key, value in kwargs.items():
-                if hasattr(log, key):
-                    setattr(log, key, value)
+        # Update only provided fields
+        for key, value in update_data.items():
+            if hasattr(log, key) and key not in ['id', 'created_at', 'user', 'habit']:
+                setattr(log, key, value)
 
-            await log.save()
-            logger.info(f"Updated progress log: {log_id}")
-            return log
-        except Exception as e:
-            logger.error(f"Error updating progress log {log_id}: {e}", exc_info=True)
-            raise
+        await log.save()
+        logger.info(f"Updated progress log: {log_id}")
+        return log
 
     @staticmethod
     async def delete(log_id: PydanticObjectId) -> bool:
         """
-        Delete progress log by ID.
+        Delete progress log by ID using Beanie's delete method.
 
         Args:
             log_id: ProgressLog's ObjectId
@@ -357,18 +268,13 @@ class ProgressLogService:
         Returns:
             True if deleted, False if not found
         """
-        try:
-            log = await ProgressLog.get(log_id)
-            if not log:
-                logger.warning(f"Progress log not found for deletion: {log_id}")
-                return False
+        log = await ProgressLog.get(log_id)
+        if not log:
+            return False
 
-            await log.delete()
-            logger.info(f"Deleted progress log: {log_id}")
-            return True
-        except Exception as e:
-            logger.error(f"Error deleting progress log {log_id}: {e}", exc_info=True)
-            raise
+        await log.delete()
+        logger.info(f"Deleted progress log: {log_id}")
+        return True
 
     @staticmethod
     async def count(
@@ -377,7 +283,7 @@ class ProgressLogService:
         completed: Optional[bool] = None,
     ) -> int:
         """
-        Get count of progress logs, optionally filtered.
+        Get count of progress logs using Beanie's count method.
 
         Args:
             user_id: User's ObjectId (optional)
@@ -387,21 +293,15 @@ class ProgressLogService:
         Returns:
             Total number of progress logs
         """
-        try:
-            query = ProgressLog.find()
-            if user_id:
-                query = query.find(ProgressLog.user.id == user_id)  # type: ignore
-            if habit_id:
-                query = query.find(ProgressLog.habit.id == habit_id)  # type: ignore
-            if completed is not None:
-                query = query.find(ProgressLog.completed == completed)
+        query = ProgressLog.find()
+        if user_id:
+            query = query.find(ProgressLog.user.id == user_id)  # type: ignore
+        if habit_id:
+            query = query.find(ProgressLog.habit.id == habit_id)  # type: ignore
+        if completed is not None:
+            query = query.find(ProgressLog.completed == completed)
 
-            count = await query.count()
-            logger.debug(f"Total progress logs count: {count}")
-            return count
-        except Exception as e:
-            logger.error(f"Error counting progress logs: {e}", exc_info=True)
-            raise
+        return await query.count()
 
     @staticmethod
     async def get_current_streak(user_id: PydanticObjectId, habit_id: PydanticObjectId) -> int:
@@ -415,25 +315,16 @@ class ProgressLogService:
         Returns:
             Current streak count
         """
-        try:
-            latest_log = (
-                await ProgressLog.find(
-                    ProgressLog.user.id == user_id,  # type: ignore
-                    ProgressLog.habit.id == habit_id,  # type: ignore
-                )
-                .sort(-ProgressLog.log_date)  # type: ignore
-                .first_or_none()
+        latest_log = await (
+            ProgressLog.find(
+                ProgressLog.user.id == user_id,  # type: ignore
+                ProgressLog.habit.id == habit_id,  # type: ignore
             )
+            .sort(-ProgressLog.log_date)  # type: ignore
+            .first_or_none()
+        )
 
-            streak = latest_log.streak if latest_log else 0
-            logger.debug(f"Current streak for user {user_id}, habit {habit_id}: {streak}")
-            return streak
-        except Exception as e:
-            logger.error(
-                f"Error getting current streak for user {user_id}, habit {habit_id}: {e}",
-                exc_info=True,
-            )
-            raise
+        return latest_log.streak if latest_log else 0
 
     @staticmethod
     async def calculate_completion_rate(
@@ -452,26 +343,16 @@ class ProgressLogService:
         Returns:
             Completion rate as percentage (0-100)
         """
-        try:
-            cutoff_date = date.today() - timedelta(days=days)
-            logs = await ProgressLog.find(
-                ProgressLog.user.id == user_id,  # type: ignore
-                ProgressLog.habit.id == habit_id,  # type: ignore
-                ProgressLog.log_date >= cutoff_date,
-            ).to_list()
+        cutoff_date = date.today() - timedelta(days=days)
+        logs = await ProgressLog.find(
+            ProgressLog.user.id == user_id,  # type: ignore
+            ProgressLog.habit.id == habit_id,  # type: ignore
+            ProgressLog.log_date >= cutoff_date,
+        ).to_list()
 
-            if not logs:
-                return 0.0
+        if not logs:
+            return 0.0
 
-            completed_count = sum(1 for log in logs if log.completed)
-            rate = (completed_count / len(logs)) * 100
-            logger.debug(
-                f"Completion rate for user {user_id}, habit {habit_id} (last {days} days): {rate:.2f}%"
-            )
-            return rate
-        except Exception as e:
-            logger.error(
-                f"Error calculating completion rate for user {user_id}, habit {habit_id}: {e}",
-                exc_info=True,
-            )
-            raise
+        completed_count = sum(1 for log in logs if log.completed)
+        return (completed_count / len(logs)) * 100
+

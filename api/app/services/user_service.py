@@ -1,5 +1,6 @@
 """
 User service for managing user operations.
+Follows repository pattern with clean separation of concerns.
 """
 
 from typing import List, Optional
@@ -13,33 +14,34 @@ logger = setup_logger(__name__)
 
 
 class UserService:
-    """Service class for User CRUD operations."""
+    """Service class for User CRUD operations using Beanie's built-in methods."""
 
     @staticmethod
-    async def create(username: str, email: Optional[str] = None) -> User:
+    async def create(username: str, email: str, password_hash: str = "") -> User:
         """
         Create a new user.
 
         Args:
             username: User's username
-            email: User's email (optional)
+            email: User's email
+            password_hash: Hashed password
 
         Returns:
             Created User document
         """
-        try:
-            user = User(username=username, email=email)
-            await user.insert()
-            logger.info(f"Created user: {user.username} (ID: {user.id})")
-            return user
-        except Exception as e:
-            logger.error(f"Error creating user {username}: {e}", exc_info=True)
-            raise
+        user = User(
+            username=username,
+            email=email,
+            password_hash=password_hash
+        )
+        await user.insert()
+        logger.info(f"Created user: {user.username} (ID: {user.id})")
+        return user
 
     @staticmethod
     async def get_by_id(user_id: PydanticObjectId) -> Optional[User]:
         """
-        Get user by ID.
+        Get user by ID using Beanie's get method.
 
         Args:
             user_id: User's ObjectId
@@ -47,21 +49,12 @@ class UserService:
         Returns:
             User document or None if not found
         """
-        try:
-            user = await User.get(user_id)
-            if user:
-                logger.debug(f"Retrieved user by ID: {user_id}")
-            else:
-                logger.warning(f"User not found: {user_id}")
-            return user
-        except Exception as e:
-            logger.error(f"Error getting user {user_id}: {e}", exc_info=True)
-            raise
+        return await User.get(user_id)
 
     @staticmethod
     async def get_by_username(username: str) -> Optional[User]:
         """
-        Get user by username.
+        Get user by username using Beanie's find_one method.
 
         Args:
             username: User's username
@@ -69,21 +62,12 @@ class UserService:
         Returns:
             User document or None if not found
         """
-        try:
-            user = await User.find_one(User.username == username)
-            if user:
-                logger.debug(f"Retrieved user by username: {username}")
-            else:
-                logger.warning(f"User not found with username: {username}")
-            return user
-        except Exception as e:
-            logger.error(f"Error getting user by username {username}: {e}", exc_info=True)
-            raise
+        return await User.find_one(User.username == username)
 
     @staticmethod
     async def get_by_email(email: str) -> Optional[User]:
         """
-        Get user by email.
+        Get user by email using Beanie's find_one method.
 
         Args:
             email: User's email
@@ -91,21 +75,12 @@ class UserService:
         Returns:
             User document or None if not found
         """
-        try:
-            user = await User.find_one(User.email == email)
-            if user:
-                logger.debug(f"Retrieved user by email: {email}")
-            else:
-                logger.warning(f"User not found with email: {email}")
-            return user
-        except Exception as e:
-            logger.error(f"Error getting user by email {email}: {e}", exc_info=True)
-            raise
+        return await User.find_one(User.email == email)
 
     @staticmethod
     async def get_all(skip: int = 0, limit: int = 100) -> List[User]:
         """
-        Get all users with pagination.
+        Get all users with pagination using Beanie's find method.
 
         Args:
             skip: Number of records to skip
@@ -114,47 +89,38 @@ class UserService:
         Returns:
             List of User documents
         """
-        try:
-            users = await User.find_all().skip(skip).limit(limit).to_list()
-            logger.debug(f"Retrieved {len(users)} users (skip={skip}, limit={limit})")
-            return users
-        except Exception as e:
-            logger.error(f"Error getting all users: {e}", exc_info=True)
-            raise
+        return await User.find_all().skip(skip).limit(limit).to_list()
 
     @staticmethod
-    async def update(user_id: PydanticObjectId, **kwargs) -> Optional[User]:
+    async def update(user_id: PydanticObjectId, update_data: dict) -> Optional[User]:
         """
-        Update user fields.
+        Update user fields using Beanie's update method.
 
         Args:
             user_id: User's ObjectId
-            **kwargs: Fields to update
+            update_data: Dictionary of fields to update
 
         Returns:
             Updated User document or None if not found
         """
-        try:
-            user = await User.get(user_id)
-            if not user:
-                logger.warning(f"User not found for update: {user_id}")
-                return None
+        user = await User.get(user_id)
+        if not user:
+            return None
 
-            for key, value in kwargs.items():
-                if hasattr(user, key):
-                    setattr(user, key, value)
+        # Update only provided fields
+        user.updated_at = datetime.utcnow()
+        for key, value in update_data.items():
+            if hasattr(user, key) and key not in ['id', 'created_at']:
+                setattr(user, key, value)
 
-            await user.save()
-            logger.info(f"Updated user: {user_id}")
-            return user
-        except Exception as e:
-            logger.error(f"Error updating user {user_id}: {e}", exc_info=True)
-            raise
+        await user.save()
+        logger.info(f"Updated user: {user_id}")
+        return user
 
     @staticmethod
     async def delete(user_id: PydanticObjectId) -> bool:
         """
-        Delete user by ID.
+        Delete user by ID using Beanie's delete method.
 
         Args:
             user_id: User's ObjectId
@@ -162,31 +128,20 @@ class UserService:
         Returns:
             True if deleted, False if not found
         """
-        try:
-            user = await User.get(user_id)
-            if not user:
-                logger.warning(f"User not found for deletion: {user_id}")
-                return False
+        user = await User.get(user_id)
+        if not user:
+            return False
 
-            await user.delete()
-            logger.info(f"Deleted user: {user_id}")
-            return True
-        except Exception as e:
-            logger.error(f"Error deleting user {user_id}: {e}", exc_info=True)
-            raise
+        await user.delete()
+        logger.info(f"Deleted user: {user_id}")
+        return True
 
     @staticmethod
     async def count() -> int:
         """
-        Get total count of users.
+        Get total count of users using Beanie's count method.
 
         Returns:
             Total number of users
         """
-        try:
-            count = await User.count()
-            logger.debug(f"Total users count: {count}")
-            return count
-        except Exception as e:
-            logger.error(f"Error counting users: {e}", exc_info=True)
-            raise
+        return await User.count()

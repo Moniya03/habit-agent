@@ -12,7 +12,6 @@ export interface ProgressLog {
 }
 
 export interface ProgressCreate {
-  user_id: string;
   habit_id: string;
   completed: boolean;
   log_date?: string;

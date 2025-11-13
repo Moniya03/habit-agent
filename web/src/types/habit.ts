@@ -11,7 +11,6 @@ export interface Habit {
 }
 
 export interface HabitCreate {
-  user_id: string;
   name: string;
   goal?: string;
   time_preference?: 'morning' | 'afternoon' | 'evening' | 'anytime';

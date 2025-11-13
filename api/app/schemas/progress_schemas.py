@@ -10,7 +10,6 @@ from datetime import datetime, date
 class ProgressLogCreateRequest(BaseModel):
     """Request schema for logging progress."""
 
-    user_id: str = Field(..., description="User ID")
     habit_id: str = Field(..., description="Habit ID")
     completed: bool = Field(..., description="Whether habit was completed")
     log_date: Optional[date] = Field(None, description="Date of log (default: today)")
@@ -20,12 +19,29 @@ class ProgressLogCreateRequest(BaseModel):
     class Config:
         json_schema_extra = {
             "example": {
-                "user_id": "507f1f77bcf86cd799439011",
                 "habit_id": "507f1f77bcf86cd799439012",
                 "completed": True,
                 "log_date": "2025-11-11",
                 "sentiment": "motivated",
                 "notes": "Great workout session!"
+            }
+        }
+
+
+class ProgressLogUpdateRequest(BaseModel):
+    """Request schema for updating a progress log."""
+
+    completed: Optional[bool] = Field(None, description="Whether habit was completed")
+    log_date: Optional[date] = Field(None, description="Date of log")
+    sentiment: Optional[str] = Field(None, max_length=50, description="User sentiment/mood")
+    notes: Optional[str] = Field(None, max_length=1000, description="Optional notes")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "completed": True,
+                "sentiment": "very motivated",
+                "notes": "Updated notes!"
             }
         }
 

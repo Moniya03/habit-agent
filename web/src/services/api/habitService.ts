@@ -6,15 +6,15 @@ export const habitService = {
    * Create a new habit
    */
   async create(data: HabitCreate): Promise<Habit> {
-    const response = await apiClient.post<ApiResponse<Habit>>('/habit/create', data);
+    const response = await apiClient.post<ApiResponse<Habit>>('/habits', data);
     return extractData(response);
   },
 
   /**
-   * Get all habits for a user
+   * Get all habits for the authenticated user
    */
-  async getAll(userId: string): Promise<Habit[]> {
-    const response = await apiClient.get<ApiResponse<Habit[]>>(`/habit/list/${userId}`);
+  async getAll(): Promise<Habit[]> {
+    const response = await apiClient.get<ApiResponse<Habit[]>>(`/habits`);
     return extractData(response);
   },
 
@@ -22,7 +22,7 @@ export const habitService = {
    * Get a specific habit by ID
    */
   async getById(habitId: string): Promise<HabitDetail> {
-    const response = await apiClient.get<ApiResponse<HabitDetail>>(`/habit/${habitId}`);
+    const response = await apiClient.get<ApiResponse<HabitDetail>>(`/habits/${habitId}`);
     return extractData(response);
   },
 
@@ -30,7 +30,7 @@ export const habitService = {
    * Update a habit
    */
   async update(habitId: string, data: HabitUpdate): Promise<Habit> {
-    const response = await apiClient.put<ApiResponse<Habit>>(`/habit/${habitId}`, data);
+    const response = await apiClient.put<ApiResponse<Habit>>(`/habits/${habitId}`, data);
     return extractData(response);
   },
 
@@ -38,14 +38,14 @@ export const habitService = {
    * Delete a habit
    */
   async delete(habitId: string): Promise<void> {
-    await apiClient.delete(`/habit/${habitId}`);
+    await apiClient.delete(`/habits/${habitId}`);
   },
 
   /**
-   * Get active habits for a user (filter client-side from getAll)
+   * Get active habits for the authenticated user (filter client-side from getAll)
    */
-  async getActive(userId: string): Promise<Habit[]> {
-    const allHabits = await this.getAll(userId);
+  async getActive(): Promise<Habit[]> {
+    const allHabits = await this.getAll();
     return allHabits.filter(habit => habit.is_active);
   },
 };

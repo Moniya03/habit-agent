@@ -12,13 +12,28 @@ class UserCreateRequest(BaseModel):
     """Request schema for creating a user."""
 
     username: str = Field(..., min_length=3, max_length=50, description="Username")
-    email: Optional[EmailStr] = Field(None, description="User email address")
+    email: EmailStr = Field(..., description="User email address")
 
     class Config:
         json_schema_extra = {
             "example": {
                 "username": "johndoe",
                 "email": "john@example.com"
+            }
+        }
+
+
+class UserUpdateRequest(BaseModel):
+    """Request schema for updating a user."""
+
+    username: Optional[str] = Field(None, min_length=3, max_length=50, description="Username")
+    email: Optional[EmailStr] = Field(None, description="User email address")
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "username": "johndoe_updated",
+                "email": "john_new@example.com"
             }
         }
 

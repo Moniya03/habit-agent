@@ -29,8 +29,6 @@ import {
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-const MOCK_USER_ID = "507f1f77bcf86cd799439011";
-
 const SENTIMENTS = [
   { value: "motivated", label: "Motivated", icon: Smile },
   { value: "neutral", label: "Neutral", icon: Meh },
@@ -44,7 +42,6 @@ export function Progress() {
   const [selectedHabit, setSelectedHabit] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [formData, setFormData] = useState<ProgressCreate>({
-    user_id: MOCK_USER_ID,
     habit_id: "",
     completed: true,
     sentiment: "neutral",
@@ -66,7 +63,7 @@ export function Progress() {
   const loadHabits = async () => {
     try {
       setLoading(true);
-      const data = await habitService.getActive(MOCK_USER_ID);
+      const data = await habitService.getActive();
       setHabits(data);
       if (data.length > 0 && !selectedHabit) {
         setSelectedHabit(data[0].id);
