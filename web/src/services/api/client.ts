@@ -13,7 +13,7 @@ class ApiClient {
       headers: {
         'Content-Type': 'application/json',
       },
-      timeout: 10000,
+      timeout: 30000, // 30 seconds for LLM operations
       withCredentials: true, // Important for cookie-based auth
     });
 
