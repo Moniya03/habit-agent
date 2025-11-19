@@ -1,5 +1,6 @@
 import { Layout } from "@/components/layout";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { Toaster } from "@/components/ui/sonner";
 import { Analytics, Chat, Dashboard, Habits, Progress } from "@/pages";
 import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
@@ -57,6 +58,7 @@ function App() {
           }
         />
       </Routes>
+      <Toaster position="top-right" richColors closeButton />
     </BrowserRouter>
   );
 }

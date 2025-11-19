@@ -51,31 +51,66 @@ class ProgressLogService:
             Created ProgressLog document
 
         Raises:
-            ValueError: If user or habit not found
+            ValueError: If user or habit not found, or if log already exists for this date
         """
+        logger.info(f"Creating progress log: user_id={user_id}, habit_id={habit_id}, completed={completed}")
+
         user = await User.get(user_id)
         if not user:
+            logger.error(f"User not found: {user_id}")
             raise ValueError(f"User not found: {user_id}")
 
         habit = await Habit.get(habit_id)
         if not habit:
+            logger.error(f"Habit not found: {habit_id}")
             raise ValueError(f"Habit not found: {habit_id}")
 
-        progress_log = ProgressLog(
-            user=user,  # type: ignore
-            habit=habit,  # type: ignore
-            log_date=log_date or date.today(),
-            completed=completed,
-            streak=streak,
-            sentiment=sentiment,
-            notes=notes,
+        # Use today if no date provided
+        target_date = log_date or date.today()
+
+        # Check for existing log on the same date
+        existing_log = await ProgressLog.find_one(
+            ProgressLog.user.id == user_id,  # type: ignore
+            ProgressLog.habit.id == habit_id,  # type: ignore
+            ProgressLog.log_date == target_date,
         )
-        await progress_log.insert()
-        logger.info(
-            f"Created progress log for user {user_id}, habit {habit_id}, "
-            f"completed: {completed} (ID: {progress_log.id})"
-        )
-        return progress_log
+
+        if existing_log:
+            logger.warning(
+                f"Progress log already exists for user {user_id}, habit {habit_id}, date {target_date}. "
+                f"Updating existing log {existing_log.id}"
+            )
+            # Update the existing log instead of creating a duplicate
+            existing_log.completed = completed
+            existing_log.streak = streak
+            if sentiment is not None:
+                existing_log.sentiment = sentiment
+            if notes is not None:
+                existing_log.notes = notes
+            await existing_log.save()
+            logger.info(f"Updated existing progress log {existing_log.id}")
+            return existing_log
+
+        try:
+            from beanie import Link
+            progress_log = ProgressLog(
+                user=Link(user, User),  # type: ignore
+                habit=Link(habit, Habit),  # type: ignore
+                log_date=target_date,
+                completed=completed,
+                streak=streak,
+                sentiment=sentiment,
+                notes=notes,
+            )
+            await progress_log.insert()
+            logger.info(
+                f"Created progress log for user {user_id}, habit {habit_id}, "
+                f"completed: {completed} (ID: {progress_log.id})"
+            )
+            return progress_log
+        except Exception as e:
+            logger.error(f"Error inserting progress log: {e}", exc_info=True)
+            raise
 
     @staticmethod
     async def get_by_id(log_id: PydanticObjectId, fetch_links: bool = False) -> Optional[ProgressLog]:

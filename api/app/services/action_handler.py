@@ -32,7 +32,7 @@ class ActionHandler:
         """Initialize with LLM for message generation."""
         api_key = settings.OPENAI_API_KEY
         self.llm = ChatOpenAI(
-            model="gpt-4o-mini",
+            model="gpt-5-mini",
             openai_api_key=api_key,
             temperature=0.7  # Higher temperature for more creative messages
         )

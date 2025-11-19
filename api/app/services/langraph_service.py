@@ -56,7 +56,7 @@ class LangGraphService:
             logger.warning("OPENAI_API_KEY not set in settings. LangGraph parsing will fail.")
 
         self.llm = ChatOpenAI(
-            model="gpt-4o-mini",
+            model="gpt-5-mini",
             openai_api_key=api_key,
             temperature=0.1  # Lower temperature for more consistent JSON output
         )

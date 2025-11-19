@@ -3,7 +3,7 @@ Progress controller/router for progress logging endpoints.
 Clean separation of concerns - controllers handle HTTP, services handle business logic.
 """
 
-from fastapi import APIRouter, status, Query
+from fastapi import APIRouter, status, Query, HTTPException
 from beanie import PydanticObjectId
 
 from app.dependencies import ProgressLogServiceDep, HabitServiceDep, CurrentUser
@@ -37,33 +37,55 @@ async def log_progress(
     progress_service: ProgressLogServiceDep
 ) -> ApiResponse[ProgressLogResponse]:
     """Log progress for a habit."""
+    logger.info(f"Received progress log request: {request.model_dump()}")
+
     try:
         habit_obj_id = PydanticObjectId(request.habit_id)
         user_obj_id = PydanticObjectId(current_user.id)
-    except Exception:
+    except Exception as e:
+        logger.error(f"Invalid ID format: {e}")
         raise ResourceNotFoundException("Habit", request.habit_id)
 
     # Service handles ownership verification
     habit = await habit_service.get_by_id_and_user(habit_obj_id, user_obj_id)
     if not habit:
+        logger.warning(f"Habit {request.habit_id} not found for user {current_user.id}")
         raise ResourceNotFoundException("Habit", request.habit_id)
 
     # Calculate streak
     current_streak = await progress_service.get_current_streak(user_obj_id, habit_obj_id)
     new_streak = current_streak + 1 if request.completed else 0
 
-    progress_log = await progress_service.create(
-        user_id=user_obj_id,
-        habit_id=habit_obj_id,
-        completed=request.completed,
-        log_date=request.log_date,
-        streak=new_streak,
-        sentiment=request.sentiment,
-        notes=request.notes
+    logger.info(
+        f"Creating progress log: user={user_obj_id}, habit={habit_obj_id}, "
+        f"completed={request.completed}, streak={new_streak}, log_date={request.log_date}"
     )
+
+    try:
+        progress_log = await progress_service.create(
+            user_id=user_obj_id,
+            habit_id=habit_obj_id,
+            completed=request.completed,
+            log_date=request.log_date,
+            streak=new_streak,
+            sentiment=request.sentiment,
+            notes=request.notes
+        )
+        logger.info(f"Progress log created successfully with ID: {progress_log.id}")
+    except Exception as e:
+        logger.error(f"Error creating progress log: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to create progress log: {str(e)}"
+        )
 
     # ✅ NEW: Compute and apply delayed reward for RL agent
     try:
+        logger.info(
+            f"Attempting to apply reward: user_id={user_obj_id}, habit_id={habit_obj_id}, "
+            f"completed={request.completed}, habit_name={habit.name}"
+        )
+
         interaction_id = await RewardService.compute_and_apply_reward(
             user_id=user_obj_id,
             habit_id=habit_obj_id,
@@ -74,7 +96,7 @@ async def log_progress(
         if interaction_id:
             logger.info(f"Applied reward to interaction {interaction_id}")
         else:
-            logger.info("No recent interaction found to reward")
+            logger.warning("No recent interaction found to reward")
 
     except Exception as e:
         # Don't fail progress logging if reward computation fails

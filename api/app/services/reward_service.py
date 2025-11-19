@@ -4,9 +4,9 @@ Reward Service for computing and applying delayed rewards.
 Workflow:
 1. When progress is logged, find the most recent Interaction for that habit
 2. Compute reward based on whether the habit was completed
-3. Update the Interaction document with the reward
+3. Update the Interaction document with the reward using Beanie's .save()
 4. Update the RL agent's in-memory statistics
-5. Persist aggregated statistics to RLStats collection
+5. Persist aggregated statistics to RLStats collection using Beanie methods
 """
 
 from typing import Optional
@@ -16,6 +16,7 @@ from beanie import PydanticObjectId
 
 from app.models import Interaction, ProgressLog, RLStats, User, Habit
 from app.services.rl_agent import get_rl_agent
+from app.langraph.tools import find_recent_interaction, update_interaction_reward
 from app.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -43,34 +44,42 @@ class RewardService:
         Returns:
             Interaction ID if found and updated, None otherwise
         """
-        # Find the most recent Interaction for this user-habit pair
-        # Look for interactions in the last 24 hours
-        cutoff_time = datetime.utcnow() - timedelta(hours=24)
+        # Convert to strings for the tool functions
+        user_id_str = str(user_id)
+        habit_id_str = str(habit_id)
 
-        interaction = await Interaction.find(
-            Interaction.user.ref.id == user_id,
-            Interaction.habit.ref.id == habit_id,
-            Interaction.timestamp >= cutoff_time,
-            Interaction.reward == 0.0  # Only unprocessed interactions
-        ).sort("-timestamp").first_or_none()
+        logger.info(
+            f"Computing reward: user={user_id_str}, habit={habit_id_str}, "
+            f"completed={completed}"
+        )
+
+        # Find the most recent unprocessed interaction
+        interaction = await find_recent_interaction(
+            user_id=user_id_str,
+            habit_id=habit_id_str,
+            hours=24
+        )
 
         if not interaction:
-            logger.info(f"No recent unprocessed interaction found for user {user_id}, habit {habit_id}")
+            logger.warning(
+                f"No recent unprocessed interaction found for user {user_id_str}, "
+                f"habit {habit_id_str} in the last 24 hours"
+            )
             return None
 
-        # Compute reward
+        # Compute reward based on completion
         reward = 1.0 if completed else 0.0
 
         logger.info(
-            f"Computing reward for interaction {interaction.id}: "
+            f"Applying reward to interaction {interaction.id}: "
             f"completed={completed}, reward={reward}"
         )
 
-        # Update Interaction document
+        # Update interaction reward using Beanie's .save()
         interaction.reward = reward
         await interaction.save()
 
-        # Update RL agent in memory
+        # Update RL agent's in-memory statistics
         agent = get_rl_agent()
         agent.update(
             context=interaction.context,
@@ -78,10 +87,13 @@ class RewardService:
             reward=reward
         )
 
-        # Save updated stats to database
+        # Persist updated statistics to database
         await agent.save_to_db(user_id, habit_id, habit_name)
 
-        logger.info(f"Successfully updated reward for interaction {interaction.id}")
+        logger.info(
+            f"Successfully updated interaction {interaction.id} with reward {reward} "
+            f"and saved RL stats"
+        )
 
         return str(interaction.id)
 

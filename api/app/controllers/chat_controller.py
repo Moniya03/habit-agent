@@ -2,8 +2,8 @@
 Chat controller for LangGraph parsing and RL recommendations.
 
 Endpoints:
-- POST /chat: Parse user message into RLContext
-- POST /recommend: Get RL action recommendation and execute it
+- POST /chat: Parse user message into RLContext (DEPRECATED - use /recommend)
+- POST /recommend: Get RL action recommendation and execute it (uses new LangGraph)
 """
 
 from fastapi import APIRouter, status, HTTPException
@@ -18,9 +18,8 @@ from app.schemas.chat_schemas import (
 )
 from app.schemas.responses import ApiResponse
 from app.services.langraph_service import get_langraph_service
-from app.services.rl_agent import get_rl_agent
-from app.services.action_handler import get_action_handler
-from app.models import User, Habit, Interaction
+from app.langraph.graph.workflow import get_habit_rl_graph
+from app.models import User, Habit
 from app.utils.logger import setup_logger
 from app.exceptions import ResourceNotFoundException
 
@@ -124,16 +123,20 @@ async def chat(request: ChatRequest) -> ApiResponse[ChatResponse]:
     "/recommend",
     response_model=ApiResponse[RecommendResponse],
     status_code=status.HTTP_200_OK,
-    summary="Get RL action recommendation"
+    summary="Get RL action recommendation using LangGraph"
 )
 async def recommend(request: RecommendRequest) -> ApiResponse[RecommendResponse]:
     """
     Get an action recommendation from the RL agent and execute it.
 
+    NEW: Uses the clean LangGraph workflow for end-to-end processing.
+
     Workflow:
-    1. RL agent selects best action using UCB1
-    2. Action handler generates appropriate response
-    3. Store Interaction with reward=0 (to be updated later)
+    1. Parse user message → RLContext
+    2. Fetch habit data and streak
+    3. RL agent selects action using UCB1
+    4. Execute action → generate message
+    5. Store interaction with reward=0 (updated when progress logged)
 
     Args:
         request: RecommendRequest with user_id, habit_id, context
@@ -169,46 +172,49 @@ async def recommend(request: RecommendRequest) -> ApiResponse[RecommendResponse]
     logger.info(f"Getting recommendation for user {request.user_id}, habit '{habit.name}'")
 
     try:
-        # Get RL agent and select action
-        agent = get_rl_agent()
-        selected_action = agent.select_action(request.context)
+        # Use the new LangGraph workflow
+        graph = get_habit_rl_graph()
 
-        logger.info(f"RL agent selected action: {selected_action}")
+        # Create a simple message from context if not provided
+        # In a real scenario, you might extract this from the request
+        message = f"Status update for {habit.name}"
 
-        # Execute action and generate message
-        action_handler = get_action_handler()
-        message = await action_handler.execute_action(
-            action=selected_action,
-            context=request.context,
-            habit=habit
+        # Run the graph workflow
+        result = await graph.run(
+            user_id=request.user_id,
+            habit_id=request.habit_id,
+            message=message
         )
 
-        logger.info(f"Generated message: {message}")
+        # Check for errors
+        error = result.get("error")
+        if error:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=error
+            )
 
-        # Store Interaction with reward=0 (placeholder)
-        from beanie import Link
-        interaction = Interaction(
-            user=Link(user, User),  # type: ignore
-            habit=Link(habit, Habit),  # type: ignore
-            context=request.context,
-            action=selected_action,  # type: ignore
-            reward=0.0,
-            timestamp=datetime.utcnow()
+        # Extract results
+        action = result.get("selected_action") or "stay_silent"
+        response_message = result.get("generated_message") or "Keep going!"
+        interaction_id = result.get("interaction_id")
+
+        logger.info(
+            f"LangGraph completed: action={action}, interaction={interaction_id}"
         )
-        await interaction.insert()
-
-        logger.info(f"Stored interaction {interaction.id} with reward=0")
 
         return ApiResponse(
             success=True,
             message="Recommendation generated successfully",
             data=RecommendResponse(
-                action=selected_action,
-                message=message,
-                interaction_id=str(interaction.id)
+                action=action,  # type: ignore
+                message=response_message,
+                interaction_id=interaction_id
             )
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error generating recommendation: {e}", exc_info=True)
         raise HTTPException(
