@@ -21,6 +21,7 @@ from datetime import datetime
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import StateGraph, END
+from pydantic import SecretStr
 
 from app.types.rl_context import RLContext
 from app.models import User, Habit, ProgressLog
@@ -54,10 +55,9 @@ class LangGraphService:
         api_key = settings.OPENAI_API_KEY
         if not api_key:
             logger.warning("OPENAI_API_KEY not set in settings. LangGraph parsing will fail.")
-
         self.llm = ChatOpenAI(
             model="gpt-5-mini",
-            openai_api_key=api_key,
+            api_key=SecretStr(api_key) if api_key else None,
             temperature=0.1  # Lower temperature for more consistent JSON output
         )
 
