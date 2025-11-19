@@ -10,6 +10,7 @@ from typing import Dict, Any
 
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
+from pydantic import SecretStr
 
 from app.langraph.state import RLAgentState
 from app.langraph.tools import fetch_habit_data, fetch_user_streak, store_interaction
@@ -25,8 +26,8 @@ logger = setup_logger(__name__)
 
 # Initialize LLM
 llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    openai_api_key=settings.OPENAI_API_KEY,
+    model="gpt-5-mini",
+    api_key=SecretStr(settings.OPENAI_API_KEY) if settings.OPENAI_API_KEY else None,
     temperature=0.1
 )
 
@@ -76,7 +77,7 @@ Return ONLY the JSON object, no other text."""
         ])
 
         # Parse JSON response
-        content = response.content.strip()
+        content = str(response.content).strip()
         if content.startswith("```json"):
             content = content.replace("```json", "").replace("```", "").strip()
 
@@ -84,16 +85,12 @@ Return ONLY the JSON object, no other text."""
 
         logger.info(f"[NODE 1] Parsed context: {parsed_data}")
 
+        # Store parsed data temporarily, will create full RLContext after fetching habit data
         return {
             **state,
-            "context": RLContext(
-                sentiment=parsed_data.get("sentiment", "neutral"),
-                intent=parsed_data.get("intent", "check_in"),
-                time_of_day=parsed_data.get("time_of_day", "unknown"),
-                streak=0  # Will be filled in next node
-            ),
             "metadata": {
                 **state.get("metadata", {}),
+                "parsed_data": parsed_data,
                 "parsing_success": True
             }
         }
@@ -109,12 +106,15 @@ Return ONLY the JSON object, no other text."""
 async def fetch_data_node(state: RLAgentState) -> RLAgentState:
     """
     Node 2: Fetch habit data and current streak from database.
+    Creates complete RLContext with habit_name.
     """
     logger.info("[NODE 2] Fetching habit data and streak")
 
     try:
         user_id = state.get("user_id")
         habit_id = state.get("habit_id")
+        metadata = state.get("metadata", {})
+        parsed_data = metadata.get("parsed_data", {})
 
         if not user_id or not habit_id:
             return {
@@ -133,12 +133,19 @@ async def fetch_data_node(state: RLAgentState) -> RLAgentState:
         # Fetch current streak
         streak = await fetch_user_streak(user_id, habit_id)
 
-        # Update context with streak
-        context = state.get("context")
-        if context:
-            context = RLContext(**{**context, "streak": streak})
+        # Create complete RLContext with habit_name
+        context = RLContext(
+            habit_name=habit_data["name"],
+            sentiment=parsed_data.get("sentiment", "neutral"),
+            intent=parsed_data.get("intent", "check_in"),
+            time_of_day=parsed_data.get("time_of_day", "unknown"),
+            streak=streak
+        )
 
-        logger.info(f"[NODE 2] Habit: {habit_data['name']}, Streak: {streak}")
+        logger.info(
+            f"[NODE 2] Created RLContext: habit={habit_data['name']}, "
+            f"sentiment={context.sentiment}, intent={context.intent}, streak={streak}"
+        )
 
         return {
             **state,
@@ -146,7 +153,7 @@ async def fetch_data_node(state: RLAgentState) -> RLAgentState:
             "current_streak": streak,
             "context": context,
             "metadata": {
-                **state.get("metadata", {}),
+                **metadata,
                 "habit_data": habit_data,
                 "data_fetch_success": True
             }
@@ -207,12 +214,12 @@ async def execute_action_node(state: RLAgentState) -> RLAgentState:
     try:
         action = state.get("selected_action")
         context = state.get("context")
-        habit_name = state.get("habit_name", "your habit")
+        habit_name = state.get("habit_name")
 
-        if not action or not context:
+        if not action or not context or not habit_name:
             return {
                 **state,
-                "error": "Missing action or context"
+                "error": "Missing action, context, or habit_name"
             }
 
         # Create a minimal habit object for the action handler
@@ -261,10 +268,21 @@ async def store_interaction_node(state: RLAgentState) -> RLAgentState:
         context = state.get("context")
         action = state.get("selected_action")
 
-        if not all([user_id, habit_id, context, action]):
+        # Validate all required fields are present
+        if not user_id or not habit_id or not context or not action:
+            missing = []
+            if not user_id:
+                missing.append("user_id")
+            if not habit_id:
+                missing.append("habit_id")
+            if not context:
+                missing.append("context")
+            if not action:
+                missing.append("action")
+
             return {
                 **state,
-                "error": "Missing required data for storing interaction"
+                "error": f"Missing required data for storing interaction: {', '.join(missing)}"
             }
 
         # Store interaction with initial reward of 0
@@ -279,7 +297,7 @@ async def store_interaction_node(state: RLAgentState) -> RLAgentState:
         if not interaction_id:
             return {
                 **state,
-                "error": "Failed to store interaction"
+                "error": "Failed to store interaction in database"
             }
 
         logger.info(f"[NODE 5] Stored interaction: {interaction_id}")

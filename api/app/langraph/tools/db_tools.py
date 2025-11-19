@@ -66,7 +66,7 @@ async def fetch_user_streak(user_id: str, habit_id: str) -> int:
         latest_log = await ProgressLog.find(
             ProgressLog.user.id == user_obj_id,  # type: ignore
             ProgressLog.habit.id == habit_obj_id,  # type: ignore
-        ).sort(-ProgressLog.log_date).first_or_none()  # type: ignore
+        ).sort("-log_date").first_or_none()  # type: ignore
 
         streak = latest_log.streak if latest_log else 0
         logger.info(f"Current streak for user {user_id}, habit {habit_id}: {streak}")
@@ -101,7 +101,7 @@ async def store_interaction(
         user_obj_id = PydanticObjectId(user_id)
         habit_obj_id = PydanticObjectId(habit_id)
 
-        # Fetch user and habit for Links
+        # Fetch user and habit
         user = await User.get(user_obj_id)
         habit = await Habit.get(habit_obj_id)
 
@@ -109,10 +109,10 @@ async def store_interaction(
             logger.error(f"User or habit not found: user={user_id}, habit={habit_id}")
             return None
 
-        # Create interaction
+        # Create interaction (Beanie automatically handles Link creation)
         interaction = Interaction(
-            user=Link(user, User),  # type: ignore
-            habit=Link(habit, Habit),  # type: ignore
+            user=user,  # type: ignore
+            habit=habit,  # type: ignore
             context=context,
             action=action,  # type: ignore
             reward=initial_reward,
@@ -123,8 +123,8 @@ async def store_interaction(
         await interaction.insert()
 
         logger.info(
-            f"Stored interaction {interaction.id}: "
-            f"user={user_id}, habit={habit_id}, action={action}, reward={initial_reward}"
+            f"💾 Stored NEW interaction {interaction.id}: "
+            f"action={action}, reward={initial_reward}, timestamp={interaction.timestamp}"
         )
 
         return str(interaction.id)
@@ -174,30 +174,51 @@ async def find_recent_interaction(
     hours: int = 24
 ) -> Optional[Interaction]:
     """
-    Find the most recent interaction for a user-habit pair.
+    Find the most recent unprocessed interaction (reward=0.0) for a user-habit pair.
 
-    Args:
-        user_id: User ID string
-        habit_id: Habit ID string
-        hours: Look back this many hours (default 24)
-
-    Returns:
-        Interaction object or None
+    Simplified logic:
+    1. Query all recent interactions for this user-habit
+    2. Filter for unprocessed (reward=0.0)
+    3. Return the most recent one
     """
     try:
         user_obj_id = PydanticObjectId(user_id)
         habit_obj_id = PydanticObjectId(habit_id)
         cutoff_time = datetime.utcnow() - timedelta(hours=hours)
 
-        interaction = await Interaction.find(
-            Interaction.user.ref.id == user_obj_id,
-            Interaction.habit.ref.id == habit_obj_id,
-            Interaction.timestamp >= cutoff_time,
-            Interaction.reward <= 0.0
-        ).sort(-Interaction.timestamp).first_or_none()
+        logger.debug(
+            f"Searching for unprocessed interaction: user={user_id}, habit={habit_id}, "
+            f"cutoff={cutoff_time}"
+        )
 
-        return interaction
+        # Get recent interactions, sorted by timestamp descending (newest first)
+        interactions = await Interaction.find(
+            Interaction.user.id == user_obj_id,  # type: ignore
+            Interaction.habit.id == habit_obj_id,  # type: ignore
+            Interaction.timestamp >= cutoff_time  # type: ignore
+        ).sort(-Interaction.timestamp).limit(10).to_list()  # type: ignore
+
+        logger.debug(f"Found {len(interactions)} total recent interactions")
+
+        # Find first unprocessed interaction (reward == 0.0)
+        for interaction in interactions:
+            logger.debug(
+                f"Checking interaction {interaction.id}: reward={interaction.reward}, "
+                f"action={interaction.action}, timestamp={interaction.timestamp}"
+            )
+            if interaction.reward == 0.0:
+                logger.info(
+                    f"✓ Found unprocessed interaction {interaction.id}: "
+                    f"action={interaction.action}, timestamp={interaction.timestamp}"
+                )
+                return interaction
+
+        logger.warning(
+            f"✗ No unprocessed interaction found for user {user_id}, habit {habit_id} "
+            f"in last {hours} hours"
+        )
+        return None
 
     except Exception as e:
-        logger.error(f"Error finding recent interaction: {e}")
+        logger.error(f"Error finding recent interaction: {e}", exc_info=True)
         return None

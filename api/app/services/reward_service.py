@@ -33,67 +33,55 @@ class RewardService:
         habit_name: str
     ) -> Optional[str]:
         """
-        Compute reward from progress log and update RL agent.
-
-        Args:
-            user_id: User ID
-            habit_id: Habit ID
-            completed: Whether the habit was completed
-            habit_name: Name of the habit
+        Simple 3-step reward process:
+        1. Find most recent unprocessed interaction (reward=0.0)
+        2. Update interaction with reward (1.0 if completed, 0.0 if not)
+        3. Update RL agent statistics
 
         Returns:
-            Interaction ID if found and updated, None otherwise
+            Interaction ID if successful, None if no interaction found
         """
-        # Convert to strings for the tool functions
-        user_id_str = str(user_id)
-        habit_id_str = str(habit_id)
-
         logger.info(
-            f"Computing reward: user={user_id_str}, habit={habit_id_str}, "
-            f"completed={completed}"
+            f"🎯 REWARD SERVICE: user={user_id}, habit={habit_id}, "
+            f"completed={completed}, habit='{habit_name}'"
         )
 
-        # Find the most recent unprocessed interaction
+        # Step 1: Find unprocessed interaction
         interaction = await find_recent_interaction(
-            user_id=user_id_str,
-            habit_id=habit_id_str,
+            user_id=str(user_id),
+            habit_id=str(habit_id),
             hours=24
         )
 
         if not interaction:
-            logger.warning(
-                f"No recent unprocessed interaction found for user {user_id_str}, "
-                f"habit {habit_id_str} in the last 24 hours"
-            )
+            logger.warning("❌ No unprocessed interaction found - cannot apply reward")
             return None
 
-        # Compute reward based on completion
+        # Step 2: Calculate and apply reward
         reward = 1.0 if completed else 0.0
 
         logger.info(
-            f"Applying reward to interaction {interaction.id}: "
-            f"completed={completed}, reward={reward}"
+            f"📝 Updating interaction {interaction.id}: "
+            f"action={interaction.action}, reward={reward}"
         )
 
-        # Update interaction reward using Beanie's .save()
         interaction.reward = reward
         await interaction.save()
 
-        # Update RL agent's in-memory statistics
-        agent = get_rl_agent()
-        agent.update(
-            context=interaction.context,
-            action=interaction.action,
-            reward=reward
-        )
+        # Step 3: Update RL agent
+        try:
+            agent = get_rl_agent()
+            agent.update(
+                context=interaction.context,
+                action=interaction.action,
+                reward=reward
+            )
+            await agent.save_to_db(user_id, habit_id, habit_name)
 
-        # Persist updated statistics to database
-        await agent.save_to_db(user_id, habit_id, habit_name)
-
-        logger.info(
-            f"Successfully updated interaction {interaction.id} with reward {reward} "
-            f"and saved RL stats"
-        )
+            logger.info(f"✅ Reward applied successfully! interaction={interaction.id}, reward={reward}")
+        except Exception as e:
+            logger.error(f"Failed to update RL agent: {e}", exc_info=True)
+            # Don't fail the whole operation - interaction is already saved
 
         return str(interaction.id)
 
@@ -137,9 +125,9 @@ class RewardService:
             List of Interaction documents
         """
         interactions = await Interaction.find(
-            Interaction.user.ref.id == user_id,
-            Interaction.habit.ref.id == habit_id
-        ).sort("-timestamp").limit(limit).to_list()
+            Interaction.user.id == user_id,  # type: ignore
+            Interaction.habit.id == habit_id  # type: ignore
+        ).sort(-Interaction.timestamp).limit(limit).to_list()  # type: ignore
 
         return interactions
 
