@@ -1,30 +1,31 @@
-// Type definitions for Habit entities
+// Type definitions for Habit entities - matches backend schemas exactly
 export interface Habit {
   id: string;
   user_id: string;
   name: string;
-  goal?: string;
-  time_preference?: string;
-  category?: string;
+  goal?: string | null;
+  time_preference?: string | null;
+  category?: string | null;
   is_active: boolean;
   created_at: string;
 }
 
 export interface HabitCreate {
   name: string;
-  goal?: string;
-  time_preference?: 'morning' | 'afternoon' | 'evening' | 'anytime';
-  category?: string;
+  goal?: string | null;
+  time_preference?: 'morning' | 'afternoon' | 'evening' | 'anytime' | null;
+  category?: string | null;
 }
 
 export interface HabitUpdate {
   name?: string;
-  goal?: string;
-  time_preference?: 'morning' | 'afternoon' | 'evening' | 'anytime';
-  category?: string;
+  goal?: string | null;
+  time_preference?: 'morning' | 'afternoon' | 'evening' | 'anytime' | null;
+  category?: string | null;
   is_active?: boolean;
 }
 
+// Matches HabitDetailResponse from backend
 export interface HabitDetail extends Habit {
   current_streak: number;
   total_logs: number;
