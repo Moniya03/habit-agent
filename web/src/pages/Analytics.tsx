@@ -40,12 +40,11 @@ export function Analytics() {
 
       for (const habit of habitsData) {
         try {
-          // Try to fetch full progress data, fallback to habit's built-in fields
-          try {
-            const progress = await progressService.getHabitProgress(habit.id);
-            progressMap.set(habit.id, progress);
-          } catch {
-            // Fallback: use habit's built-in streak data
+          // Get full progress data from API
+          const progress = await progressService.getHabitProgress(habit.id);
+
+          // If API returns 0 logs but habit has completions, use habit data
+          if (progress.total_logs === 0 && habit.total_completions > 0) {
             progressMap.set(habit.id, {
               habit_id: habit.id,
               habit_name: habit.name,
@@ -53,11 +52,14 @@ export function Analytics() {
               longest_streak: habit.best_streak || 0,
               total_logs: habit.total_completions || 0,
               completed_count: habit.total_completions || 0,
-              completion_rate: 100, // Assume 100% for completed logs
-              recent_logs: [],
+              completion_rate: habit.total_completions > 0 ? 100 : 0,
+              recent_logs: progress.recent_logs || [],
             });
+          } else {
+            progressMap.set(habit.id, progress);
           }
 
+          // Get RL stats
           const stats = await analyticsService.getRLStats(habit.id);
           statsMap.set(habit.id, stats);
         } catch (error) {
@@ -65,6 +67,17 @@ export function Analytics() {
             `Error loading analytics for habit ${habit.id}:`,
             error
           );
+          // Fallback: use habit's built-in streak data
+          progressMap.set(habit.id, {
+            habit_id: habit.id,
+            habit_name: habit.name,
+            current_streak: habit.current_streak || 0,
+            longest_streak: habit.best_streak || 0,
+            total_logs: habit.total_completions || 0,
+            completed_count: habit.total_completions || 0,
+            completion_rate: habit.total_completions > 0 ? 100 : 0,
+            recent_logs: [],
+          });
         }
       }
 
@@ -272,8 +285,11 @@ export function Analytics() {
                       </div>
 
                       <div className="text-sm text-muted-foreground">
-                        {progress.completed_count} of {progress.total_logs} logs
-                        completed
+                        {progress.total_logs > 0
+                          ? `${progress.completed_count} of ${progress.total_logs} logs completed`
+                          : habit.total_completions > 0
+                          ? `${habit.total_completions} total completions`
+                          : "No logs yet"}
                       </div>
                     </CardContent>
                   </Card>

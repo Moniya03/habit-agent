@@ -1,5 +1,13 @@
 import { cn } from "@/lib/utils";
-import { Home, Menu, MessageSquare, Target, TrendingUp, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Home,
+  Menu,
+  MessageSquare,
+  Target,
+  TrendingUp,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
@@ -12,6 +20,11 @@ interface NavItem {
 const navItems: NavItem[] = [
   { name: "Dashboard", path: "/", icon: <Home className="w-5 h-5" /> },
   { name: "Habits", path: "/habits", icon: <Target className="w-5 h-5" /> },
+  {
+    name: "Log Progress",
+    path: "/progress",
+    icon: <CheckCircle2 className="w-5 h-5" />,
+  },
   {
     name: "Analytics",
     path: "/analytics",

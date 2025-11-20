@@ -140,6 +140,9 @@ export function Progress() {
         notes: "",
       }));
 
+      // Reload habits to get updated streak info
+      await loadHabits();
+
       console.log("Progress logged successfully:", result);
     } catch (error) {
       console.error("Error logging progress:", error);

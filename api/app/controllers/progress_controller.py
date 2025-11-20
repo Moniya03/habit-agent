@@ -52,13 +52,33 @@ async def log_progress(
         logger.warning(f"Habit {request.habit_id} not found for user {current_user.id}")
         raise ResourceNotFoundException("Habit", request.habit_id)
 
-    # Calculate streak
-    current_streak = await progress_service.get_current_streak(user_obj_id, habit_obj_id)
-    new_streak = current_streak + 1 if request.completed else 0
+    # Calculate streak properly based on consecutive days
+    from datetime import date, timedelta
+
+    log_date = request.log_date or date.today()
+
+    # Get recent completed logs to calculate streak
+    recent_logs = await progress_service.get_by_user_and_habit(
+        user_obj_id, habit_obj_id, limit=100
+    )
+
+    # Calculate current streak
+    new_streak = 0
+    if request.completed:
+        new_streak = 1
+        check_date = log_date - timedelta(days=1)
+
+        # Check for consecutive days before this log
+        for log in sorted(recent_logs, key=lambda x: x.log_date, reverse=True):
+            if log.completed and log.log_date == check_date:
+                new_streak += 1
+                check_date -= timedelta(days=1)
+            elif log.log_date < check_date:
+                break
 
     logger.info(
         f"Creating progress log: user={user_obj_id}, habit={habit_obj_id}, "
-        f"completed={request.completed}, streak={new_streak}, log_date={request.log_date}"
+        f"completed={request.completed}, streak={new_streak}, log_date={log_date}"
     )
 
     try:
@@ -66,7 +86,7 @@ async def log_progress(
             user_id=user_obj_id,
             habit_id=habit_obj_id,
             completed=request.completed,
-            log_date=request.log_date,
+            log_date=log_date,
             streak=new_streak,
             sentiment=request.sentiment,
             notes=request.notes
@@ -84,7 +104,7 @@ async def log_progress(
             habit.current_streak = 0
 
         await habit.save()
-        logger.info(f"Updated habit {habit_obj_id} with streak stats: current={habit.current_streak}, best={habit.best_streak}")
+        logger.info(f"Updated habit {habit_obj_id} with streak stats: current={habit.current_streak}, best={habit.best_streak}, total={habit.total_completions}")
 
     except Exception as e:
         logger.error(f"Error creating progress log: {e}", exc_info=True)
@@ -184,36 +204,32 @@ async def get_habit_progress(
     # Middleware already verified ownership
     habit = verified_habit
     habit_obj_id = PydanticObjectId(str(habit.id))
-    user_obj_id = PydanticObjectId(current_user.id)
 
-    # Get statistics from service
-    current_streak = await progress_service.get_current_streak(user_obj_id, habit_obj_id)
-    total_logs = await progress_service.count(habit_id=habit_obj_id)
+    # Get recent logs
     recent_logs = await progress_service.get_by_habit(habit_obj_id, limit=limit)
 
-    # Calculate completion rate
+    # Get total log counts from ProgressLog table
+    total_logs = await progress_service.count(habit_id=habit_obj_id)
     completed_count = await progress_service.count(habit_id=habit_obj_id, completed=True)
-    completion_rate = (completed_count / total_logs * 100) if total_logs > 0 else 0.0
 
-    # Calculate longest streak from recent logs
-    all_logs_for_streak = await progress_service.get_by_habit(habit_obj_id, limit=1000)
-    longest_streak = 0
-    temp_streak = 0
-    for log in sorted(all_logs_for_streak, key=lambda x: x.log_date):
-        if log.completed:
-            temp_streak += 1
-            longest_streak = max(longest_streak, temp_streak)
-        else:
-            temp_streak = 0
+    # If no ProgressLogs exist but Habit has completions, use Habit's data
+    # This handles the case where habits were created before ProgressLog tracking
+    if total_logs == 0 and habit.total_completions and habit.total_completions > 0:
+        total_logs = habit.total_completions
+        completed_count = habit.total_completions
+        completion_rate = 100.0  # All tracked completions are successful
+    else:
+        completion_rate = (completed_count / total_logs * 100) if total_logs > 0 else 0.0
 
+    # Use habit's stored streak data
     return ApiResponse(
         success=True,
         message="Habit progress retrieved successfully",
         data=HabitProgressResponse(
             habit_id=str(habit.id),
             habit_name=habit.name,
-            current_streak=current_streak,
-            longest_streak=longest_streak,
+            current_streak=habit.current_streak,
+            longest_streak=habit.best_streak,
             total_logs=total_logs,
             completed_count=completed_count,
             completion_rate=round(completion_rate, 2),
