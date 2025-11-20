@@ -56,6 +56,10 @@ async def create_habit(
             time_preference=habit.time_preference,
             category=habit.category,
             is_active=habit.is_active,
+            current_streak=habit.current_streak,
+            best_streak=habit.best_streak,
+            total_completions=habit.total_completions,
+            last_completed_at=habit.last_completed_at,
             created_at=habit.created_at
         )
     )
@@ -86,6 +90,10 @@ async def list_user_habits(
                 time_preference=habit.time_preference,
                 category=habit.category,
                 is_active=habit.is_active,
+                current_streak=habit.current_streak,
+                best_streak=habit.best_streak,
+                total_completions=habit.total_completions,
+                last_completed_at=habit.last_completed_at,
                 created_at=habit.created_at
             )
             for habit in habits
@@ -111,7 +119,6 @@ async def get_habit(
     user_obj_id = PydanticObjectId(current_user.id)
 
     # Get statistics from services
-    current_streak = await progress_service.get_current_streak(user_obj_id, habit_obj_id)
     completion_rate = await progress_service.calculate_completion_rate(user_obj_id, habit_obj_id, days=30)
     total_logs = await progress_service.count(habit_id=habit_obj_id)
 
@@ -126,8 +133,11 @@ async def get_habit(
             time_preference=habit.time_preference,
             category=habit.category,
             is_active=habit.is_active,
+            current_streak=habit.current_streak,
+            best_streak=habit.best_streak,
+            total_completions=habit.total_completions,
+            last_completed_at=habit.last_completed_at,
             created_at=habit.created_at,
-            current_streak=current_streak,
             total_logs=total_logs,
             completion_rate=round(completion_rate, 2)
         )
@@ -169,6 +179,10 @@ async def update_habit(
             time_preference=habit.time_preference,
             category=habit.category,
             is_active=habit.is_active,
+            current_streak=habit.current_streak,
+            best_streak=habit.best_streak,
+            total_completions=habit.total_completions,
+            last_completed_at=habit.last_completed_at,
             created_at=habit.created_at
         )
     )

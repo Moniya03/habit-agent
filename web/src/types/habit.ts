@@ -7,6 +7,10 @@ export interface Habit {
   time_preference?: string | null;
   category?: string | null;
   is_active: boolean;
+  current_streak: number;
+  best_streak: number;
+  total_completions: number;
+  last_completed_at?: string | null;
   created_at: string;
 }
 

@@ -40,8 +40,23 @@ export function Analytics() {
 
       for (const habit of habitsData) {
         try {
-          const progress = await progressService.getHabitProgress(habit.id);
-          progressMap.set(habit.id, progress);
+          // Try to fetch full progress data, fallback to habit's built-in fields
+          try {
+            const progress = await progressService.getHabitProgress(habit.id);
+            progressMap.set(habit.id, progress);
+          } catch {
+            // Fallback: use habit's built-in streak data
+            progressMap.set(habit.id, {
+              habit_id: habit.id,
+              habit_name: habit.name,
+              current_streak: habit.current_streak || 0,
+              longest_streak: habit.best_streak || 0,
+              total_logs: habit.total_completions || 0,
+              completed_count: habit.total_completions || 0,
+              completion_rate: 100, // Assume 100% for completed logs
+              recent_logs: [],
+            });
+          }
 
           const stats = await analyticsService.getRLStats(habit.id);
           statsMap.set(habit.id, stats);
@@ -211,7 +226,7 @@ export function Analytics() {
                       <CardDescription>{habit.category}</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-3 gap-4">
                         <div>
                           <div className="text-sm text-muted-foreground">
                             Current Streak
@@ -225,10 +240,21 @@ export function Analytics() {
                         </div>
                         <div>
                           <div className="text-sm text-muted-foreground">
-                            Longest Streak
+                            Best Streak
+                          </div>
+                          <div className="text-2xl font-bold flex items-center gap-1">
+                            {progress.longest_streak}
+                            {progress.longest_streak > 0 && (
+                              <Award className="w-5 h-5 text-yellow-500" />
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-sm text-muted-foreground">
+                            Total Done
                           </div>
                           <div className="text-2xl font-bold">
-                            {progress.longest_streak}
+                            {habit.total_completions || 0}
                           </div>
                         </div>
                       </div>

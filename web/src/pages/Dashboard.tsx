@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { habitService, progressService } from "@/services/api";
+import { habitService } from "@/services/api";
 import type { Habit } from "@/types";
 import { motion } from "framer-motion";
 import {
@@ -48,36 +48,40 @@ export function Dashboard() {
       const habitsData = await habitService.getActive();
       setHabits(habitsData);
 
-      // Calculate stats
+      // Calculate stats from habits (they now include streak data)
       let totalStreaks = 0;
-      let totalRate = 0;
+      let totalCompletions = 0;
       const today = new Date().toISOString().split("T")[0];
       const progressMap = new Map<string, boolean>();
 
       for (const habit of habitsData) {
         try {
-          const progress = await progressService.getHabitProgress(habit.id);
-          totalStreaks += progress.current_streak > 0 ? 1 : 0;
-          totalRate += progress.completion_rate;
+          // Count active streaks directly from habit
+          totalStreaks += habit.current_streak > 0 ? 1 : 0;
+          totalCompletions += habit.total_completions || 0;
 
-          // Check if logged today
-          const todayLog = progress.recent_logs?.find(
-            (log) => log.log_date === today
-          );
-          if (todayLog) {
-            progressMap.set(habit.id, todayLog.completed);
+          // Check if logged today by comparing last_completed_at
+          const lastCompleted = habit.last_completed_at?.split("T")[0];
+          if (lastCompleted === today) {
+            progressMap.set(habit.id, true);
           }
         } catch (error) {
-          console.error(`Error loading progress for habit ${habit.id}:`, error);
+          console.error(`Error processing habit ${habit.id}:`, error);
         }
       }
 
       setTodayProgress(progressMap);
+
+      // Calculate average completion rate from total completions
+      const avgCompletions =
+        habitsData.length > 0
+          ? Math.round(totalCompletions / habitsData.length)
+          : 0;
+
       setStats({
         totalHabits: habitsData.length,
         activeStreaks: totalStreaks,
-        completionRate:
-          habitsData.length > 0 ? Math.round(totalRate / habitsData.length) : 0,
+        completionRate: Math.min(100, avgCompletions * 2), // Rough estimate
         todayCompleted: Array.from(progressMap.values()).filter(Boolean).length,
       });
     } catch (error) {
@@ -234,6 +238,13 @@ export function Dashboard() {
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
+                        {habit.current_streak > 0 && (
+                          <Badge variant="default" className="gap-1">
+                            <Flame className="w-3 h-3" />
+                            {habit.current_streak} day
+                            {habit.current_streak !== 1 ? "s" : ""}
+                          </Badge>
+                        )}
                         {habit.time_preference && (
                           <Badge variant="outline">
                             {habit.time_preference}

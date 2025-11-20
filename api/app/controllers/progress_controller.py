@@ -72,6 +72,20 @@ async def log_progress(
             notes=request.notes
         )
         logger.info(f"Progress log created successfully with ID: {progress_log.id}")
+
+        # Update habit statistics
+        if request.completed:
+            habit.current_streak = new_streak
+            habit.total_completions = (habit.total_completions or 0) + 1
+            habit.last_completed_at = progress_log.created_at
+            if new_streak > (habit.best_streak or 0):
+                habit.best_streak = new_streak
+        else:
+            habit.current_streak = 0
+
+        await habit.save()
+        logger.info(f"Updated habit {habit_obj_id} with streak stats: current={habit.current_streak}, best={habit.best_streak}")
+
     except Exception as e:
         logger.error(f"Error creating progress log: {e}", exc_info=True)
         raise HTTPException(

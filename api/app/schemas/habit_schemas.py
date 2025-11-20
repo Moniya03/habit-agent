@@ -54,6 +54,10 @@ class HabitResponse(BaseModel):
     time_preference: Optional[str] = Field(None, description="Preferred time")
     category: Optional[str] = Field(None, description="Habit category")
     is_active: bool = Field(..., description="Whether habit is active")
+    current_streak: int = Field(default=0, description="Current consecutive days streak")
+    best_streak: int = Field(default=0, description="Best streak achieved")
+    total_completions: int = Field(default=0, description="Total number of completions")
+    last_completed_at: Optional[datetime] = Field(None, description="Last completion date")
     created_at: datetime = Field(..., description="Creation timestamp")
 
     class Config:
@@ -66,6 +70,10 @@ class HabitResponse(BaseModel):
                 "time_preference": "morning",
                 "category": "health",
                 "is_active": True,
+                "current_streak": 5,
+                "best_streak": 10,
+                "total_completions": 45,
+                "last_completed_at": "2025-11-20T09:00:00Z",
                 "created_at": "2025-11-11T10:00:00Z"
             }
         }
@@ -74,7 +82,6 @@ class HabitResponse(BaseModel):
 class HabitDetailResponse(HabitResponse):
     """Extended response schema for habit details with stats."""
 
-    current_streak: int = Field(..., description="Current streak count")
     total_logs: int = Field(..., description="Total progress logs")
     completion_rate: float = Field(..., description="Completion rate (0-100)")
 
@@ -88,8 +95,11 @@ class HabitDetailResponse(HabitResponse):
                 "time_preference": "morning",
                 "category": "health",
                 "is_active": True,
-                "created_at": "2025-11-11T10:00:00Z",
                 "current_streak": 7,
+                "best_streak": 10,
+                "total_completions": 45,
+                "last_completed_at": "2025-11-20T09:00:00Z",
+                "created_at": "2025-11-11T10:00:00Z",
                 "total_logs": 30,
                 "completion_rate": 85.5
             }
